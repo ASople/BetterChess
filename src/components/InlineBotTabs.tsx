@@ -13,6 +13,7 @@ interface InlineBotTabsProps {
   onPlayLegacy: (bot: LegacyBot) => void;
   onPlayCustom: (bot: CustomBot) => void;
   onPlayInNewTab: (params: { legacyId?: string; botId?: string }) => void;
+  onArchiveSelectionChange?: (selection: { legacyId?: string; botId?: string } | null) => void;
 }
 
 export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
@@ -21,6 +22,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
   onPlayLegacy,
   onPlayCustom,
   onPlayInNewTab,
+  onArchiveSelectionChange,
 }) => {
   const [activeTab, setActiveTab] = useState<BotTabId>('Live');
   const [query, setQuery] = useState('');
@@ -91,6 +93,17 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
     () => filteredCustom.find((b) => b.id === selectedCustomId) ?? filteredCustom[0] ?? null,
     [filteredCustom, selectedCustomId],
   );
+
+  useEffect(() => {
+    if (!onArchiveSelectionChange) return;
+    if (activeTab === 'Live') {
+      onArchiveSelectionChange(null);
+    } else if (activeTab === 'Custom') {
+      onArchiveSelectionChange(selectedCustom ? { botId: selectedCustom.id } : null);
+    } else {
+      onArchiveSelectionChange(selectedLegacy ? { legacyId: selectedLegacy.id } : null);
+    }
+  }, [activeTab, selectedCustom, selectedLegacy, onArchiveSelectionChange]);
 
   const activeHero =
     activeTab === 'Custom'
@@ -347,19 +360,46 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                     {activeHero.subtitle}
                   </span>
                 </div>
-                <span
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    color: '#a3e635',
-                    background: 'rgba(129, 182, 76, 0.14)',
-                    border: '1px solid rgba(129, 182, 76, 0.35)',
-                    padding: '2px 6px',
-                    borderRadius: 999,
-                  }}
-                >
-                  Local Stockfish
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      color: '#a3e635',
+                      background: 'rgba(129, 182, 76, 0.14)',
+                      border: '1px solid rgba(129, 182, 76, 0.35)',
+                      padding: '2px 6px',
+                      borderRadius: 999,
+                    }}
+                  >
+                    Local Stockfish
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeTab === 'Custom' && selectedCustom) {
+                        onPlayCustom(selectedCustom);
+                      } else if (selectedLegacy) {
+                        onPlayLegacy(selectedLegacy);
+                      }
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '4px 9px',
+                      borderRadius: 6,
+                      border: 'none',
+                      background: '#81b64c',
+                      color: '#ffffff',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Play size={11} fill="#ffffff" /> Play
+                  </button>
+                </div>
               </div>
             </div>
           )}

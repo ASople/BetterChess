@@ -11,6 +11,36 @@ export function isPlayComputerPath(pathname: string): boolean {
 
 const ALL_BOTS_REGEX = /^(все боты|all bots)$/i;
 const FOOTER_OPTIONS_REGEX = /(^|\s)(опции|options|выбрать|choose|play)(\s|$)/i;
+const PLAY_CTA_REGEX = /^(выбрать|играть|начать|play|choose|start)$/i;
+
+export function isSidebarPlayCtaClick(
+  target: EventTarget | null,
+  doc: Document = document,
+): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('#betterchess-shadow-host, #betterchess-inline-bots-host')) {
+    return false;
+  }
+
+  const btn = target.closest('button, [role="button"]');
+  if (!btn) return false;
+
+  const sidebar =
+    doc.querySelector(
+      '.board-layout-sidebar, #board-layout-sidebar, [class*="board-layout-sidebar"]',
+    ) ??
+    doc
+      .getElementById('betterchess-inline-bots-host')
+      ?.closest('aside, section, [class*="sidebar"], [class*="bot"]') ??
+    null;
+
+  if (sidebar && !sidebar.contains(btn)) {
+    return false;
+  }
+
+  const label = (btn.textContent ?? '').trim();
+  return PLAY_CTA_REGEX.test(label);
+}
 
 export function findAllBotsAnchor(doc: Document = document): HTMLElement | null {
   const candidates = doc.querySelectorAll<HTMLElement>('h1, h2, h3, h4, div, span, p');
@@ -157,6 +187,15 @@ export class ChessComAdapter {
                 scheduleCallback();
                 return;
               }
+              if (
+                typeof window !== 'undefined' &&
+                isPlayComputerPath(window.location.pathname) &&
+                !doc.getElementById('betterchess-inline-bots-host') &&
+                findAllBotsAnchor(doc)
+              ) {
+                scheduleCallback();
+                return;
+              }
             }
           }
         }
@@ -252,7 +291,9 @@ export function measureChessComStage(
     ),
   );
 
-  const boardPx = Math.round(boardRect.width);
+  const width = Math.max(320, right - left);
+  const height = Math.max(320, bottom - top);
+  const boardPx = Math.min(Math.round(boardRect.width), Math.max(300, height - 108));
   const gap = sidebarRect ? Math.max(16, Math.round(sidebarRect.left - boardRect.right)) : 20;
 
   const elementsToHide = Array.from(
@@ -262,8 +303,8 @@ export function measureChessComStage(
   return {
     left,
     top,
-    width: Math.max(320, right - left),
-    height: Math.max(320, bottom - top),
+    width,
+    height,
     boardPx,
     gap,
     elementsToHide,

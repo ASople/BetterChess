@@ -4,6 +4,7 @@ import {
   ChessComAdapter,
   findAllBotsAnchor,
   isPlayComputerPath,
+  isSidebarPlayCtaClick,
   measureChessComStage,
   toggleNativeBotSiblings,
 } from '../src/adapters/chessComAdapter';
@@ -131,6 +132,49 @@ describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
     document.body.appendChild(tiny);
     expect(measureChessComStage(adapter, document, window)).toBeNull();
     tiny.remove();
+  });
+
+  it('isSidebarPlayCtaClick detects native Play/Выбрать CTA only inside Chess.com sidebar', () => {
+    document.body.innerHTML = `
+      <div class="board-layout-sidebar">
+        <div id="betterchess-inline-bots-host">
+          <button id="bc-play">Play</button>
+        </div>
+        <button id="native-choose">Выбрать</button>
+        <button id="native-play-ru">Играть</button>
+        <button id="native-play-en">Play</button>
+        <button id="native-opts">Опции</button>
+      </div>
+      <button id="outside-play">Play</button>
+    `;
+    expect(isSidebarPlayCtaClick(document.getElementById('native-choose'), document)).toBe(true);
+    expect(isSidebarPlayCtaClick(document.getElementById('native-play-ru'), document)).toBe(true);
+    expect(isSidebarPlayCtaClick(document.getElementById('native-play-en'), document)).toBe(true);
+    expect(isSidebarPlayCtaClick(document.getElementById('native-opts'), document)).toBe(false);
+    expect(isSidebarPlayCtaClick(document.getElementById('outside-play'), document)).toBe(false);
+    expect(isSidebarPlayCtaClick(document.getElementById('bc-play'), document)).toBe(false);
+    document.body.innerHTML = '';
+  });
+
+  it('measureChessComStage clamps boardPx to fit viewport height', () => {
+    const adapter = new ChessComAdapter();
+    const board = document.createElement('wc-chess-board');
+    board.getBoundingClientRect = () =>
+      ({
+        left: 200,
+        top: 60,
+        right: 900,
+        bottom: 760,
+        width: 700,
+        height: 700,
+      }) as DOMRect;
+    document.body.appendChild(board);
+
+    const fakeWin = { innerWidth: 1400, innerHeight: 600 } as Window;
+    const rect = measureChessComStage(adapter, document, fakeWin);
+    expect(rect).not.toBeNull();
+    expect(rect!.boardPx).toBeLessThanOrEqual(rect!.height - 108);
+    board.remove();
   });
 
   it('generates 6 visually distinct pixel piece SVGs for Black', () => {

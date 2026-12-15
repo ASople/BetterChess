@@ -5,6 +5,7 @@ import {
   ChessComAdapter,
   findAllBotsAnchor,
   isPlayComputerPath,
+  isSidebarPlayCtaClick,
   measureChessComStage,
   toggleNativeBotSiblings,
   type AdapterHealth,
@@ -58,6 +59,13 @@ const ContentOverlayApp: React.FC<{
   } | null>(null);
   const [stageRect, setStageRect] = useState<ChessComStageRect | null>(null);
   const inlineRootRef = useRef<Root | null>(null);
+  const archiveSelectionRef = useRef<{ legacyId?: string; botId?: string } | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const initialStageMetricsRef = useRef<{
+    docked: boolean;
+    boardPx?: number;
+    gap?: number;
+  }>({ docked: false });
 
   const openArena = (params?: { botId?: string; famousId?: string; legacyId?: string }) => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
@@ -71,6 +79,11 @@ const ContentOverlayApp: React.FC<{
       typeof chrome !== 'undefined' &&
       typeof chrome.runtime?.getURL === 'function'
     ) {
+      const measured = measureChessComStage(adapter, document, window);
+      initialStageMetricsRef.current = measured
+        ? { docked: true, boardPx: measured.boardPx, gap: measured.gap }
+        : { docked: false };
+      setStageRect(measured);
       setOpen(false);
       setEmbeddedMatch(params);
       return;
@@ -83,6 +96,7 @@ const ContentOverlayApp: React.FC<{
     const shouldShow = enabled && isPlayComputerPath(window.location.pathname);
 
     if (!shouldShow) {
+      archiveSelectionRef.current = null;
       if (inlineRootRef.current) {
         inlineRootRef.current.unmount();
         inlineRootRef.current = null;
@@ -103,6 +117,9 @@ const ContentOverlayApp: React.FC<{
           onPlayLegacy={(bot) => launchMatch({ legacyId: bot.id })}
           onPlayCustom={(bot) => launchMatch({ botId: bot.id })}
           onPlayInNewTab={openArena}
+          onArchiveSelectionChange={(sel) => {
+            archiveSelectionRef.current = sel;
+          }}
         />,
       );
       setInlineMounted(true);
@@ -136,6 +153,9 @@ const ContentOverlayApp: React.FC<{
         onPlayLegacy={(bot) => launchMatch({ legacyId: bot.id })}
         onPlayCustom={(bot) => launchMatch({ botId: bot.id })}
         onPlayInNewTab={openArena}
+        onArchiveSelectionChange={(sel) => {
+          archiveSelectionRef.current = sel;
+        }}
       />,
     );
     setInlineMounted(true);
@@ -220,10 +240,28 @@ const ContentOverlayApp: React.FC<{
   // Strict guardrail: never keep embedded arena mounted outside /play/computer or when disabled
   useEffect(() => {
     if (!onComputerPage || !config.settings.enabled) {
+      archiveSelectionRef.current = null;
       setEmbeddedMatch(null);
       setStageRect(null);
     }
   }, [onComputerPage, config.settings.enabled]);
+
+  // Redirect Chess.com's own bottom green Play/Выбрать CTA while Bot Archive is active
+  useEffect(() => {
+    if (!config.settings.enabled || !onComputerPage) return;
+    const onCaptureClick = (event: MouseEvent) => {
+      const sel = archiveSelectionRef.current;
+      if (sel && isSidebarPlayCtaClick(event.target, document)) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        launchMatch(sel);
+      }
+    };
+    document.addEventListener('click', onCaptureClick, true);
+    return () => document.removeEventListener('click', onCaptureClick, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.settings.enabled, onComputerPage]);
 
   // Measure Chess.com board + sidebar stage and temporarily hide native board/sidebar during docked match
   useEffect(() => {
@@ -312,15 +350,30 @@ const ContentOverlayApp: React.FC<{
       return '';
     }
     const query = new URLSearchParams({ embedded: '1' });
-    if (stageRect) {
+    const initial = initialStageMetricsRef.current;
+    if (initial.docked) {
       query.set('docked', '1');
-      query.set('boardPx', String(stageRect.boardPx));
-      query.set('gap', String(stageRect.gap));
+      if (initial.boardPx) query.set('boardPx', String(initial.boardPx));
+      if (initial.gap) query.set('gap', String(initial.gap));
     }
     if (embeddedMatch.botId) query.set('botId', embeddedMatch.botId);
     if (embeddedMatch.famousId) query.set('famousId', embeddedMatch.famousId);
     if (embeddedMatch.legacyId) query.set('legacyId', embeddedMatch.legacyId);
     return chrome.runtime.getURL(`arena.html?${query.toString()}`);
+  }, [embeddedMatch]);
+
+  useEffect(() => {
+    if (!embeddedMatch || !stageRect || !iframeRef.current?.contentWindow) return;
+    if (typeof chrome === 'undefined' || !chrome.runtime?.getURL) return;
+    const extOrigin = new URL(chrome.runtime.getURL('arena.html')).origin;
+    iframeRef.current.contentWindow.postMessage(
+      {
+        type: 'BETTERCHESS_STAGE_METRICS',
+        boardPx: stageRect.boardPx,
+        gap: stageRect.gap,
+      },
+      extOrigin,
+    );
   }, [embeddedMatch, stageRect]);
 
   const allThemes = useMemo(() => [...DEFAULT_THEMES, ...customThemes], [customThemes]);
@@ -398,6 +451,7 @@ const ContentOverlayApp: React.FC<{
         config.settings.enabled &&
         (stageRect ? (
           <iframe
+            ref={iframeRef}
             src={embeddedIframeUrl}
             title="BetterChess Docked Training Board"
             style={{

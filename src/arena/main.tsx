@@ -53,11 +53,30 @@ const ArenaApp: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const isEmbedded = params.get('embedded') === '1';
   const isDocked = params.get('docked') === '1';
-  const boardPxParam = Number(params.get('boardPx')) || undefined;
-  const gapParam = Number(params.get('gap')) || undefined;
+  const [boardPx, setBoardPx] = useState<number | undefined>(
+    () => Number(params.get('boardPx')) || undefined,
+  );
+  const [sidebarGap, setSidebarGap] = useState<number | undefined>(
+    () => Number(params.get('gap')) || undefined,
+  );
   const initialTab = params.get('tab') === 'studio' ? 'studio' : 'arena';
   const [activeTab, setActiveTab] = useState<'arena' | 'studio'>(initialTab);
   const [activeBot, setActiveBot] = useState<CustomBot>(DEFAULT_CUSTOM_BOTS[0]);
+
+  useEffect(() => {
+    if (!isDocked) return;
+    const onMetricsMessage = (event: MessageEvent) => {
+      if (
+        (event.origin.endsWith('.chess.com') || event.origin === 'https://chess.com') &&
+        event.data?.type === 'BETTERCHESS_STAGE_METRICS'
+      ) {
+        if (typeof event.data.boardPx === 'number') setBoardPx(event.data.boardPx);
+        if (typeof event.data.gap === 'number') setSidebarGap(event.data.gap);
+      }
+    };
+    window.addEventListener('message', onMetricsMessage);
+    return () => window.removeEventListener('message', onMetricsMessage);
+  }, [isDocked]);
 
   useEffect(() => {
     if (!isDocked) return;
@@ -203,8 +222,8 @@ const ArenaApp: React.FC = () => {
           onRecordMatch={handleRecordMatch}
           embedded
           docked={isDocked}
-          boardPx={boardPxParam}
-          sidebarGap={gapParam}
+          boardPx={boardPx}
+          sidebarGap={sidebarGap}
           onCloseEmbedded={() =>
             window.parent.postMessage({ type: 'BETTERCHESS_CLOSE_EMBEDDED_ARENA' }, '*')
           }
