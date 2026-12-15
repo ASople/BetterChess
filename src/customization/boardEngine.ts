@@ -129,15 +129,27 @@ export class BoardEngine {
         ? 'backdrop-filter: blur(8px) !important;'
         : '';
 
-    const textureCss = textureUrl
+    const boardPatternCss = textureUrl
       ? `
-        wc-chess-board, chess-board {
+        wc-chess-board, chess-board, wc-chess-board .board, chess-board .board {
+          --theme-board-style-image: none !important;
           background-image: url("${textureUrl}") !important;
           background-size: cover !important;
           background-position: center !important;
         }
       `
-      : '';
+      : `
+        wc-chess-board, chess-board, wc-chess-board .board, chess-board .board {
+          --theme-board-style-image: none !important;
+          background-image: conic-gradient(
+            ${board.darkSquare} 90deg,
+            ${board.lightSquare} 90deg 180deg,
+            ${board.darkSquare} 180deg 270deg,
+            ${board.lightSquare} 270deg
+          ) !important;
+          background-size: 25% 25% !important;
+        }
+      `;
 
     styleEl.textContent = `
       wc-chess-board, chess-board {
@@ -145,16 +157,7 @@ export class BoardEngine {
         ${glowCss}
         ${glassCss}
       }
-      ${textureCss}
-      wc-chess-board .board, chess-board .board {
-        background-image: conic-gradient(
-          ${board.darkSquare} 90deg,
-          ${board.lightSquare} 90deg 180deg,
-          ${board.darkSquare} 180deg 270deg,
-          ${board.lightSquare} 270deg
-        ) !important;
-        background-size: 25% 25% !important;
-      }
+      ${boardPatternCss}
       wc-chess-board .highlight, chess-board .highlight {
         background-color: ${board.lastMoveColor} !important;
       }

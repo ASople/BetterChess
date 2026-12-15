@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ChessComAdapter } from '../src/adapters/chessComAdapter';
 import { FAMOUS_PLAYERS } from '../src/bots/famousPlayers';
 import { LEGACY_BOTS } from '../src/bots/legacyBots';
+import { AnimationsEngine } from '../src/customization/animationsEngine';
+import { BoardEngine } from '../src/customization/boardEngine';
 import { getPieceSvgDataUri } from '../src/customization/pieceSvgFactory';
+import { DEFAULT_CONFIG } from '../src/storage/chromeStorage';
 
 describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
   it('handles missing Chess.com DOM elements gracefully without throwing', () => {
@@ -40,5 +43,31 @@ describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
     ]);
     const fischer = FAMOUS_PLAYERS.find((p) => p.name === 'Bobby Fischer');
     expect(fischer?.style).toBe('Fischer Style');
+  });
+
+  it('AnimationsEngine never overrides CSS transform on Chess.com pieces', () => {
+    const engine = new AnimationsEngine();
+    engine.apply(DEFAULT_CONFIG.animations, true, false, false, document);
+    const styleEl = document.getElementById('betterchess-animations-style');
+    expect(styleEl?.textContent).toBeTruthy();
+    expect(styleEl?.textContent).not.toContain('transform:');
+    expect(styleEl?.textContent).not.toContain('transform ');
+    engine.remove(document);
+  });
+
+  it('BoardEngine overrides wc-chess-board background directly', async () => {
+    const boardEngine = new BoardEngine();
+    await boardEngine.apply(DEFAULT_CONFIG.board, true, document);
+    const styleEl = document.getElementById('betterchess-board-style');
+    expect(styleEl?.textContent).toContain('wc-chess-board, chess-board');
+    expect(styleEl?.textContent).toContain('--theme-board-style-image: none !important');
+    boardEngine.remove(document);
+  });
+
+  it('generates 6 visually distinct pixel piece SVGs for Black', () => {
+    const uris = ['bp', 'br', 'bn', 'bb', 'bq', 'bk'].map((c) =>
+      getPieceSvgDataUri(c as 'bp', 'pixel'),
+    );
+    expect(new Set(uris).size).toBe(6);
   });
 });

@@ -101,14 +101,54 @@ function pieceGeometry(
 ): string {
   if (setId === 'pixel') {
     const pixelShapes: Record<PieceTypeLetter, string> = {
-      p: `<rect x="20" y="12" width="8" height="8"/><rect x="17" y="21" width="14" height="10"/><rect x="13" y="32" width="22" height="7"/>`,
-      r: `<rect x="13" y="10" width="5" height="6"/><rect x="21" y="10" width="6" height="6"/><rect x="30" y="10" width="5" height="6"/><rect x="14" y="16" width="20" height="16"/><rect x="11" y="32" width="26" height="7"/>`,
-      n: `<rect x="16" y="10" width="14" height="7"/><rect x="12" y="15" width="18" height="9"/><rect x="17" y="24" width="14" height="9"/><rect x="12" y="33" width="24" height="6"/>`,
-      b: `<rect x="21" y="8" width="6" height="5"/><rect x="17" y="13" width="14" height="10"/><rect x="15" y="23" width="18" height="10"/><rect x="12" y="33" width="24" height="6"/>`,
-      q: `<rect x="11" y="11" width="5" height="5"/><rect x="21" y="8" width="6" height="6"/><rect x="32" y="11" width="5" height="5"/><rect x="13" y="16" width="22" height="16"/><rect x="11" y="32" width="26" height="7"/>`,
-      k: `<rect x="22" y="7" width="4" height="9"/><rect x="18" y="10" width="12" height="4"/><rect x="14" y="16" width="20" height="16"/><rect x="11" y="32" width="26" height="7"/>`,
+      p: `
+        <rect x="20" y="12" width="8" height="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="17" y="21" width="14" height="10" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="13" y="32" width="22" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="16" y="34" width="16" height="2.5" fill="${accent}" shape-rendering="crispEdges"/>
+      `,
+      r: `
+        <rect x="12" y="9" width="6" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="21" y="9" width="6" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="30" y="9" width="6" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="14" y="16" width="20" height="16" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="16" y="20" width="16" height="2.5" fill="${accent}" shape-rendering="crispEdges"/>
+        <rect x="11" y="32" width="26" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+      `,
+      n: `
+        <rect x="17" y="8" width="5" height="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="15" y="12" width="16" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="10" y="17" width="13" height="6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="19" y="19" width="14" height="13" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="18" y="14" width="3" height="3" fill="${accent}" shape-rendering="crispEdges"/>
+        <rect x="12" y="32" width="24" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+      `,
+      b: `
+        <rect x="21" y="7" width="6" height="5" fill="${accent}" stroke="${stroke}" stroke-width="${sw * 0.8}" shape-rendering="crispEdges"/>
+        <rect x="17" y="12" width="14" height="12" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="22" y="14" width="4" height="8" fill="${accent}" shape-rendering="crispEdges"/>
+        <rect x="19" y="16" width="10" height="3" fill="${accent}" shape-rendering="crispEdges"/>
+        <rect x="15" y="24" width="18" height="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="12" y="32" width="24" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+      `,
+      q: `
+        <rect x="9" y="12" width="5" height="6" fill="${accent}" stroke="${stroke}" stroke-width="${sw * 0.7}" shape-rendering="crispEdges"/>
+        <rect x="17" y="9" width="5" height="8" fill="${accent}" stroke="${stroke}" stroke-width="${sw * 0.7}" shape-rendering="crispEdges"/>
+        <rect x="26" y="9" width="5" height="8" fill="${accent}" stroke="${stroke}" stroke-width="${sw * 0.7}" shape-rendering="crispEdges"/>
+        <rect x="34" y="12" width="5" height="6" fill="${accent}" stroke="${stroke}" stroke-width="${sw * 0.7}" shape-rendering="crispEdges"/>
+        <rect x="12" y="17" width="24" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="16" y="24" width="16" height="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="11" y="32" width="26" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+      `,
+      k: `
+        <rect x="22" y="6" width="4" height="10" fill="${accent}" shape-rendering="crispEdges"/>
+        <rect x="18" y="9" width="12" height="4" fill="${accent}" shape-rendering="crispEdges"/>
+        <rect x="13" y="16" width="22" height="16" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+        <rect x="16" y="21" width="16" height="2.5" fill="${accent}" shape-rendering="crispEdges"/>
+        <rect x="11" y="32" width="26" height="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges"/>
+      `,
     };
-    return `<g fill="${fill}" stroke="${stroke}" stroke-width="${sw}" shape-rendering="crispEdges">${pixelShapes[piece]}</g>`;
+    return pixelShapes[piece];
   }
 
   if (setId === 'minimal') {
