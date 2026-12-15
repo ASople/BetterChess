@@ -1,0 +1,31 @@
+{
+  "name": "betterchess",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "BetterChess — Your Chess. Your Rules. Your Style. Chrome MV3 extension for Chess.com customization and offline Stockfish training bots.",
+  "scripts": {
+    "copy:engine": "node scripts/copy-engine.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "node scripts/copy-engine.mjs && vite build && vite build --config vite.content.config.ts",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "stockfish.js": "^10.0.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.312",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.4"
+  }
+}

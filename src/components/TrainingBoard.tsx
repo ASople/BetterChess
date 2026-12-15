@@ -1,0 +1,489 @@
+import { Chess, type Square } from 'chess.js';
+import { Copy, FlipHorizontal, MessageSquare, RotateCcw, Shield, Undo2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getPieceSvgDataUri } from '../customization/pieceSvgFactory';
+import { FallbackMinimaxEngine } from '../engine/fallbackEngine';
+import { StockfishWasmEngine } from '../engine/stockfishEngine';
+import { selectBotMove } from '../engine/styleSelector';
+import { getMediaObjectUrl } from '../storage/mediaDb';
+import type { CustomBot, MatchRecord } from '../types/bots';
+import type { BetterChessConfig, PieceCode } from '../types/config';
+
+interface TrainingBoardProps {
+  bot: CustomBot;
+  config: BetterChessConfig;
+  onRecordMatch: (record: MatchRecord) => void;
+}
+
+const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+export const TrainingBoard: React.FC<TrainingBoardProps> = ({
+  bot,
+  config,
+  onRecordMatch,
+}) => {
+  const chessRef = useRef(new Chess());
+  const engineRef = useRef<StockfishWasmEngine | null>(null);
+  const fallbackRef = useRef(new FallbackMinimaxEngine());
+
+  const [fen, setFen] = useState(chessRef.current.fen());
+  const [selectedSq, setSelectedSq] = useState<Square | null>(null);
+  const [legalTargets, setLegalTargets] = useState<Square[]>([]);
+  const [lastMove, setLastMove] = useState<{ from: Square; to: Square } | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  const [playerColor, setPlayerColor] = useState<'w' | 'b'>('w');
+  const [botThinking, setBotThinking] = useState(false);
+  const thinkingRef = useRef(false);
+  const [engineLabel, setEngineLabel] = useState('Stockfish WASM');
+  const [chatMessage, setChatMessage] = useState(bot.chatLines.onStart);
+  const [pendingPromo, setPendingPromo] = useState<{ from: Square; to: Square } | null>(null);
+  const [pgnCopied, setPgnCopied] = useState(false);
+  const [customPieces, setCustomPieces] = useState<Partial<Record<PieceCode, string>>>({});
+  const matchSavedRef = useRef(false);
+
+  useEffect(() => {
+    engineRef.current = new StockfishWasmEngine();
+    return () => {
+      engineRef.current?.terminate();
+      engineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const entries: [PieceCode, string | undefined][] = [
+      ...(Object.entries(config.pieces.customWhiteMediaIds) as [PieceCode, string | undefined][]),
+      ...(Object.entries(config.pieces.customBlackMediaIds) as [PieceCode, string | undefined][]),
+    ];
+    Promise.all(
+      entries
+        .filter(([, id]) => Boolean(id))
+        .map(async ([code, id]) => [code, await getMediaObjectUrl(id!)] as const),
+    ).then((resolved) => {
+      if (!active) return;
+      const map: Partial<Record<PieceCode, string>> = {};
+      for (const [code, url] of resolved) {
+        if (url) map[code] = url;
+      }
+      setCustomPieces(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [config.pieces]);
+
+  const startNewGame = (targetBot: CustomBot = bot) => {
+    chessRef.current = new Chess();
+    matchSavedRef.current = false;
+    const nextPlayerColor: 'w' | 'b' =
+      targetBot.colorChoice === 'white'
+        ? 'b'
+        : targetBot.colorChoice === 'black'
+          ? 'w'
+          : 'w';
+
+    setPlayerColor(nextPlayerColor);
+    setFlipped(nextPlayerColor === 'b');
+    setFen(chessRef.current.fen());
+    setSelectedSq(null);
+    setLegalTargets([]);
+    setLastMove(null);
+    setPendingPromo(null);
+    setChatMessage(targetBot.chatLines.onStart);
+  };
+
+  useEffect(() => {
+    startNewGame(bot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bot.id, bot.engineStrength, bot.style, bot.colorChoice]);
+
+  const gameState = useMemo(() => {
+    const c = chessRef.current;
+    if (c.isCheckmate()) {
+      const winner = c.turn() === 'w' ? 'b' : 'w';
+      return { over: true, winner, reason: 'Checkmate' };
+    }
+    if (c.isStalemate()) return { over: true, winner: 'draw', reason: 'Stalemate' };
+    if (c.isThreefoldRepetition()) return { over: true, winner: 'draw', reason: 'Threefold Repetition' };
+    if (c.isInsufficientMaterial()) return { over: true, winner: 'draw', reason: 'Insufficient Material' };
+    if (c.isDraw()) return { over: true, winner: 'draw', reason: 'Draw' };
+    return { over: false, winner: null, reason: '' };
+  }, [fen]);
+
+  useEffect(() => {
+    if (!gameState.over || matchSavedRef.current) return;
+    matchSavedRef.current = true;
+
+    const result: MatchRecord['result'] =
+      gameState.winner === 'draw'
+        ? 'draw'
+        : gameState.winner === playerColor
+          ? 'win'
+          : 'loss';
+
+    if (result === 'win') setChatMessage(bot.chatLines.onLoss);
+    else if (result === 'loss') setChatMessage(bot.chatLines.onWin);
+    else setChatMessage(bot.chatLines.onDraw);
+
+    onRecordMatch({
+      id: `match-${Date.now()}`,
+      botId: bot.id,
+      botName: bot.name,
+      botDisplayElo: bot.displayElo,
+      playerColor: playerColor === 'w' ? 'white' : 'black',
+      result,
+      reason: gameState.reason,
+      movesCount: chessRef.current.history().length,
+      pgn: chessRef.current.pgn(),
+      playedAt: new Date().toISOString(),
+    });
+  }, [gameState, playerColor, bot, onRecordMatch]);
+
+  // Bot turn execution
+  useEffect(() => {
+    const chess = chessRef.current;
+    if (gameState.over || chess.turn() === playerColor || thinkingRef.current) return;
+
+    let cancelled = false;
+    thinkingRef.current = true;
+    setBotThinking(true);
+
+    const run = async () => {
+      const engine = engineRef.current ?? fallbackRef.current;
+      const result = await selectBotMove(
+        engine,
+        fallbackRef.current,
+        chess.fen(),
+        bot.engineStrength,
+        bot.style,
+      );
+      if (cancelled) return;
+
+      setEngineLabel(result.usedFallback ? 'Local Tactical Fallback' : 'Stockfish WASM');
+
+      const from = result.moveUci.slice(0, 2) as Square;
+      const to = result.moveUci.slice(2, 4) as Square;
+      const promotion = (result.moveUci[4] as 'q' | 'r' | 'b' | 'n' | undefined) ?? undefined;
+
+      const moveObj = chess.move({ from, to, promotion });
+      setFen(chess.fen());
+      setLastMove({ from, to });
+
+      if (chess.inCheck()) {
+        setChatMessage(bot.chatLines.onCheck);
+      } else if (moveObj.captured) {
+        setChatMessage(bot.chatLines.onCapture);
+      }
+    };
+
+    run()
+      .catch(() => {
+        if (!cancelled) setChatMessage('Thinking complete.');
+      })
+      .finally(() => {
+        thinkingRef.current = false;
+        if (!cancelled) setBotThinking(false);
+      });
+
+    return () => {
+      cancelled = true;
+      thinkingRef.current = false;
+    };
+  }, [fen, playerColor, gameState.over, bot]);
+
+  const executePlayerMove = (from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n') => {
+    const chess = chessRef.current;
+    try {
+      const move = chess.move({ from, to, promotion });
+      setFen(chess.fen());
+      setSelectedSq(null);
+      setLegalTargets([]);
+      setLastMove({ from, to });
+      setPendingPromo(null);
+      if (move.captured && Math.random() < 0.35) {
+        setChatMessage(bot.chatLines.onBlunder);
+      }
+    } catch {
+      setSelectedSq(null);
+      setLegalTargets([]);
+    }
+  };
+
+  const handleSquareClick = (sq: Square) => {
+    const chess = chessRef.current;
+    if (gameState.over || chess.turn() !== playerColor || botThinking) return;
+
+    if (selectedSq && legalTargets.includes(sq)) {
+      const piece = chess.get(selectedSq);
+      const isPromo =
+        piece?.type === 'p' &&
+        ((piece.color === 'w' && sq[1] === '8') || (piece.color === 'b' && sq[1] === '1'));
+
+      if (isPromo) {
+        setPendingPromo({ from: selectedSq, to: sq });
+      } else {
+        executePlayerMove(selectedSq, sq);
+      }
+      return;
+    }
+
+    const piece = chess.get(sq);
+    if (piece && piece.color === playerColor) {
+      setSelectedSq(sq);
+      const moves = chess.moves({ square: sq, verbose: true });
+      setLegalTargets(moves.map((m) => m.to as Square));
+    } else {
+      setSelectedSq(null);
+      setLegalTargets([]);
+    }
+  };
+
+  const handleUndo = () => {
+    if (botThinking) return;
+    const chess = chessRef.current;
+    chess.undo();
+    if (chess.turn() !== playerColor) {
+      chess.undo();
+    }
+    setFen(chess.fen());
+    setSelectedSq(null);
+    setLegalTargets([]);
+    setLastMove(null);
+  };
+
+  const handleCopyPgn = async () => {
+    try {
+      await navigator.clipboard.writeText(chessRef.current.pgn());
+      setPgnCopied(true);
+      setTimeout(() => setPgnCopied(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const displayRanks = flipped ? [...RANKS].reverse() : RANKS;
+  const displayFiles = flipped ? [...FILES].reverse() : FILES;
+  const history = chessRef.current.history();
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 500px) 1fr', gap: 18, alignItems: 'start' }}>
+      <div>
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            aspectRatio: '1 / 1',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(8, 1fr)',
+            gridTemplateRows: 'repeat(8, 1fr)',
+            borderRadius: 12,
+            overflow: 'hidden',
+            border: '1px solid var(--bc-border)',
+            boxShadow: config.board.borderGlow
+              ? `0 0 28px ${config.board.moveHighlightColor}55`
+              : '0 14px 36px rgba(0,0,0,0.45)',
+          }}
+        >
+          {displayRanks.map((rank, rIdx) =>
+            displayFiles.map((file, fIdx) => {
+              const sq = `${file}${rank}` as Square;
+              const isDark = (rIdx + fIdx) % 2 === 1;
+              const isSelected = selectedSq === sq;
+              const isLast = lastMove?.from === sq || lastMove?.to === sq;
+              const isLegal = legalTargets.includes(sq);
+              const piece = chessRef.current.get(sq);
+              const pieceCode = piece ? (`${piece.color}${piece.type}` as PieceCode) : null;
+              const pieceUrl = pieceCode
+                ? customPieces[pieceCode] ??
+                  getPieceSvgDataUri(
+                    pieceCode,
+                    pieceCode.startsWith('w') ? config.pieces.whiteSet : config.pieces.blackSet,
+                  )
+                : null;
+
+              const bg = isSelected
+                ? 'rgba(139, 92, 246, 0.55)'
+                : isLast
+                  ? config.board.lastMoveColor
+                  : isDark
+                    ? config.board.darkSquare
+                    : config.board.lightSquare;
+
+              return (
+                <button
+                  key={sq}
+                  type="button"
+                  onClick={() => handleSquareClick(sq)}
+                  style={{
+                    backgroundColor: bg,
+                    border: 'none',
+                    padding: 0,
+                    margin: 0,
+                    position: 'relative',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isLegal && !piece && (
+                    <span
+                      style={{
+                        width: '30%',
+                        height: '30%',
+                        borderRadius: '50%',
+                        background: config.board.moveHighlightColor,
+                        opacity: 0.78,
+                      }}
+                    />
+                  )}
+                  {isLegal && piece && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        inset: 4,
+                        borderRadius: '50%',
+                        border: `3px solid ${config.board.moveHighlightColor}`,
+                      }}
+                    />
+                  )}
+                  {pieceUrl && (
+                    <img
+                      src={pieceUrl}
+                      alt={pieceCode ?? ''}
+                      style={{
+                        width: `${config.pieces.scale}%`,
+                        height: `${config.pieces.scale}%`,
+                        objectFit: 'contain',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  )}
+                </button>
+              );
+            }),
+          )}
+
+          {pendingPromo && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'rgba(10, 11, 16, 0.8)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+                zIndex: 5,
+              }}
+            >
+              {(['q', 'r', 'b', 'n'] as const).map((promo) => (
+                <button
+                  key={promo}
+                  type="button"
+                  className="bc-btn bc-btn-primary"
+                  onClick={() => executePlayerMove(pendingPromo.from, pendingPromo.to, promo)}
+                >
+                  {promo.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <div className="bc-alert info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Shield size={15} />
+          <span>
+            <strong>Offline Training Mode:</strong> Stockfish runs strictly locally here — never on live Chess.com games.
+          </span>
+        </div>
+
+        <div className="bc-card">
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <img src={bot.avatar} alt={bot.name} style={{ width: 52, height: 52, borderRadius: 12 }} />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>{bot.name}</div>
+              <div style={{ fontSize: 11, color: 'var(--bc-text-muted)' }}>
+                Display Rating: {bot.displayElo} · UCI Level {bot.engineStrength}/20 · {bot.style}
+              </div>
+              <div style={{ fontSize: 11, color: '#a5b4fc', marginTop: 2 }}>
+                Engine: {engineLabel} {botThinking ? '· Thinking...' : ''}
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              marginTop: 10,
+              padding: '8px 10px',
+              borderRadius: 8,
+              background: 'var(--bc-bg)',
+              border: '1px solid var(--bc-border)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 12,
+            }}
+          >
+            <MessageSquare size={14} color="var(--bc-purple)" />
+            <span>{chatMessage}</span>
+          </div>
+        </div>
+
+        <div className="bc-card">
+          <div className="bc-card-title">
+            <span>Controls</span>
+            {gameState.over && (
+              <span className="bc-pill active">
+                {gameState.reason}
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="bc-btn bc-btn-primary bc-btn-sm" onClick={() => startNewGame(bot)}>
+              <RotateCcw size={13} /> New Game
+            </button>
+            <button className="bc-btn bc-btn-sm" onClick={handleUndo} disabled={botThinking}>
+              <Undo2 size={13} /> Undo
+            </button>
+            <button className="bc-btn bc-btn-sm" onClick={() => setFlipped((f) => !f)}>
+              <FlipHorizontal size={13} /> Flip Board
+            </button>
+            <button className="bc-btn bc-btn-sm" onClick={handleCopyPgn}>
+              <Copy size={13} /> {pgnCopied ? 'Copied PGN!' : 'Copy PGN'}
+            </button>
+          </div>
+        </div>
+
+        <div className="bc-card">
+          <div className="bc-card-title">Moves ({history.length})</div>
+          <div
+            style={{
+              maxHeight: 160,
+              overflowY: 'auto',
+              fontSize: 12,
+              color: 'var(--bc-text-muted)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: 4,
+            }}
+          >
+            {history.length === 0 ? (
+              <span>Make your first move on the board.</span>
+            ) : (
+              history.map((san, idx) => (
+                <div key={`${idx}-${san}`}>
+                  {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
+                  <strong style={{ color: 'var(--bc-text)' }}>{san}</strong>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
