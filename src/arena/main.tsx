@@ -51,9 +51,21 @@ const ArenaApp: React.FC = () => {
   const [previewTheme, setPreviewTheme] = useState<BetterChessTheme | null>(null);
 
   const params = new URLSearchParams(window.location.search);
+  const isEmbedded = params.get('embedded') === '1';
   const initialTab = params.get('tab') === 'studio' ? 'studio' : 'arena';
   const [activeTab, setActiveTab] = useState<'arena' | 'studio'>(initialTab);
   const [activeBot, setActiveBot] = useState<CustomBot>(DEFAULT_CUSTOM_BOTS[0]);
+
+  useEffect(() => {
+    if (!isEmbedded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        window.parent.postMessage({ type: 'BETTERCHESS_CLOSE_EMBEDDED_ARENA' }, '*');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isEmbedded]);
 
   useEffect(() => {
     Promise.all([
@@ -151,6 +163,34 @@ const ArenaApp: React.FC = () => {
     const next = await appendMatchRecord(record);
     setMatchHistory(next);
   };
+
+  if (isEmbedded) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          background: '#262421',
+          color: 'var(--bc-text)',
+          padding: '12px 16px',
+          boxSizing: 'border-box',
+        }}
+      >
+        <TrainingBoard
+          bot={activeBot}
+          config={
+            previewTheme
+              ? { ...config, board: previewTheme.board, pieces: previewTheme.pieces }
+              : config
+          }
+          onRecordMatch={handleRecordMatch}
+          embedded
+          onCloseEmbedded={() =>
+            window.parent.postMessage({ type: 'BETTERCHESS_CLOSE_EMBEDDED_ARENA' }, '*')
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div

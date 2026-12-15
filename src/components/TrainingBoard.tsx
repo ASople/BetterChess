@@ -1,5 +1,5 @@
 import { Chess, type Square } from 'chess.js';
-import { Copy, FlipHorizontal, MessageSquare, RotateCcw, Shield, Undo2 } from 'lucide-react';
+import { ArrowLeft, Copy, FlipHorizontal, MessageSquare, RotateCcw, Shield, Undo2 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getPieceSvgDataUri } from '../customization/pieceSvgFactory';
 import { FallbackMinimaxEngine } from '../engine/fallbackEngine';
@@ -13,6 +13,8 @@ interface TrainingBoardProps {
   bot: CustomBot;
   config: BetterChessConfig;
   onRecordMatch: (record: MatchRecord) => void;
+  embedded?: boolean;
+  onCloseEmbedded?: () => void;
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -22,6 +24,8 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
   bot,
   config,
   onRecordMatch,
+  embedded = false,
+  onCloseEmbedded,
 }) => {
   const chessRef = useRef(new Chess());
   const engineRef = useRef<StockfishWasmEngine | null>(null);
@@ -283,9 +287,81 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
   const displayFiles = flipped ? [...FILES].reverse() : FILES;
   const history = chessRef.current.history();
 
+  const cardStyle: React.CSSProperties | undefined = embedded
+    ? {
+        background: '#302e2b',
+        border: '1px solid rgba(255, 255, 255, 0.08)',
+        borderRadius: 10,
+      }
+    : undefined;
+
+  const primaryBtnStyle: React.CSSProperties | undefined = embedded
+    ? {
+        background: '#81b64c',
+        borderColor: '#81b64c',
+        color: '#ffffff',
+      }
+    : undefined;
+
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 500px) 1fr', gap: 18, alignItems: 'start' }}>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: embedded
+          ? 'minmax(320px, 500px) minmax(240px, 1fr)'
+          : 'minmax(320px, 500px) 1fr',
+        gap: 18,
+        alignItems: 'start',
+      }}
+    >
       <div>
+        {/* Opponent Strip above board */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '6px 10px',
+            marginBottom: 8,
+            borderRadius: 8,
+            background: embedded ? '#302e2b' : 'rgba(25, 28, 43, 0.85)',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+            <img
+              src={bot.avatar}
+              alt={bot.name}
+              style={{ width: 34, height: 34, borderRadius: 7, flexShrink: 0 }}
+            />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 13, color: '#f8fafc' }}>
+                {bot.name}{' '}
+                <span style={{ color: '#a8a29e', fontWeight: 600 }}>({bot.displayElo})</span>
+              </div>
+              <div style={{ fontSize: 10, color: '#a8a29e' }}>
+                {engineLabel} · UCI {bot.engineStrength}/20
+              </div>
+            </div>
+          </div>
+          {botThinking && (
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                padding: '3px 8px',
+                borderRadius: 999,
+                background: 'rgba(129, 182, 76, 0.16)',
+                color: '#bef264',
+                border: '1px solid rgba(129, 182, 76, 0.4)',
+              }}
+            >
+              Thinking...
+            </span>
+          )}
+        </div>
+
         <div
           style={{
             position: 'relative',
@@ -294,7 +370,7 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             display: 'grid',
             gridTemplateColumns: 'repeat(8, 1fr)',
             gridTemplateRows: 'repeat(8, 1fr)',
-            borderRadius: 12,
+            borderRadius: 10,
             overflow: 'hidden',
             border: '1px solid var(--bc-border)',
             boxShadow: config.board.borderGlow
@@ -327,6 +403,8 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                     ? config.board.darkSquare
                     : config.board.lightSquare;
 
+              const coordColor = isDark ? config.board.lightSquare : config.board.darkSquare;
+
               return (
                 <button
                   key={sq}
@@ -344,6 +422,40 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                     cursor: 'pointer',
                   }}
                 >
+                  {fIdx === 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        left: 3,
+                        fontSize: 10,
+                        fontWeight: 700,
+                        color: coordColor,
+                        opacity: 0.78,
+                        pointerEvents: 'none',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {rank}
+                    </span>
+                  )}
+                  {rIdx === 7 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        bottom: 2,
+                        right: 3,
+                        fontSize: 10,
+                        fontWeight: 700,
+                        color: coordColor,
+                        opacity: 0.78,
+                        pointerEvents: 'none',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {file}
+                    </span>
+                  )}
                   {isLegal && !piece && (
                     <span
                       style={{
@@ -400,6 +512,7 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                   key={promo}
                   type="button"
                   className="bc-btn bc-btn-primary"
+                  style={primaryBtnStyle}
                   onClick={() => executePlayerMove(pendingPromo.from, pendingPromo.to, promo)}
                 >
                   {promo.toUpperCase()}
@@ -408,52 +521,127 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             </div>
           )}
         </div>
+
+        {/* Player Strip below board */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '6px 10px',
+            marginTop: 8,
+            borderRadius: 8,
+            background: embedded ? '#302e2b' : 'rgba(25, 28, 43, 0.85)',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+            fontSize: 12,
+          }}
+        >
+          <div>
+            <strong style={{ color: '#f8fafc' }}>You</strong>{' '}
+            <span style={{ color: '#a8a29e' }}>
+              ({playerColor === 'w' ? 'White' : 'Black'})
+            </span>
+          </div>
+          {gameState.over && (
+            <span
+              className="bc-pill active"
+              style={
+                embedded
+                  ? { background: '#81b64c', color: '#fff', borderColor: '#81b64c' }
+                  : undefined
+              }
+            >
+              {gameState.reason}
+            </span>
+          )}
+        </div>
       </div>
 
       <div>
-        <div className="bc-alert info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Shield size={15} />
-          <span>
-            <strong>Offline Training Mode:</strong> Stockfish runs strictly locally here — never on live Chess.com games.
-          </span>
-        </div>
+        {!embedded && (
+          <div className="bc-alert info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Shield size={15} />
+            <span>
+              <strong>Offline Training Mode:</strong> Stockfish runs strictly locally here — never on live Chess.com games.
+            </span>
+          </div>
+        )}
 
-        <div className="bc-card">
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-            <img src={bot.avatar} alt={bot.name} style={{ width: 52, height: 52, borderRadius: 12 }} />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>{bot.name}</div>
-              <div style={{ fontSize: 11, color: 'var(--bc-text-muted)' }}>
-                Display Rating: {bot.displayElo} · UCI Level {bot.engineStrength}/20 · {bot.style}
-              </div>
-              <div style={{ fontSize: 11, color: '#a5b4fc', marginTop: 2 }}>
-                Engine: {engineLabel} {botThinking ? '· Thinking...' : ''}
+        <div className="bc-card" style={cardStyle}>
+          {embedded ? (
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+              <img
+                src={bot.avatar}
+                alt={bot.name}
+                style={{ width: 46, height: 46, borderRadius: 10, flexShrink: 0 }}
+              />
+              <div style={{ position: 'relative', flex: 1 }}>
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: -6,
+                    top: 12,
+                    width: 0,
+                    height: 0,
+                    borderTop: '6px solid transparent',
+                    borderBottom: '6px solid transparent',
+                    borderRight: '7px solid #ffffff',
+                  }}
+                />
+                <div
+                  style={{
+                    background: '#ffffff',
+                    color: '#262421',
+                    borderRadius: 8,
+                    padding: '8px 10px',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {chatMessage}
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <img src={bot.avatar} alt={bot.name} style={{ width: 52, height: 52, borderRadius: 12 }} />
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 700, fontSize: 15 }}>{bot.name}</div>
+                  <div style={{ fontSize: 11, color: 'var(--bc-text-muted)' }}>
+                    Display Rating: {bot.displayElo} · UCI Level {bot.engineStrength}/20 · {bot.style}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#a5b4fc', marginTop: 2 }}>
+                    Engine: {engineLabel} {botThinking ? '· Thinking...' : ''}
+                  </div>
+                </div>
+              </div>
 
-          <div
-            style={{
-              marginTop: 10,
-              padding: '8px 10px',
-              borderRadius: 8,
-              background: 'var(--bc-bg)',
-              border: '1px solid var(--bc-border)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              fontSize: 12,
-            }}
-          >
-            <MessageSquare size={14} color="var(--bc-purple)" />
-            <span>{chatMessage}</span>
-          </div>
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: 'var(--bc-bg)',
+                  border: '1px solid var(--bc-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 12,
+                }}
+              >
+                <MessageSquare size={14} color="var(--bc-purple)" />
+                <span>{chatMessage}</span>
+              </div>
+            </>
+          )}
 
           {chatLog.length > 1 && (
             <div
               style={{
-                marginTop: 6,
-                maxHeight: 68,
+                marginTop: 8,
+                maxHeight: 74,
                 overflowY: 'auto',
                 fontSize: 11,
                 color: 'var(--bc-text-muted)',
@@ -470,17 +658,28 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
           )}
         </div>
 
-        <div className="bc-card">
+        <div className="bc-card" style={cardStyle}>
           <div className="bc-card-title">
             <span>Controls</span>
             {gameState.over && (
-              <span className="bc-pill active">
+              <span
+                className="bc-pill active"
+                style={
+                  embedded
+                    ? { background: '#81b64c', color: '#fff', borderColor: '#81b64c' }
+                    : undefined
+                }
+              >
                 {gameState.reason}
               </span>
             )}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="bc-btn bc-btn-primary bc-btn-sm" onClick={() => startNewGame(bot)}>
+            <button
+              className="bc-btn bc-btn-primary bc-btn-sm"
+              style={primaryBtnStyle}
+              onClick={() => startNewGame(bot)}
+            >
               <RotateCcw size={13} /> New Game
             </button>
             <button className="bc-btn bc-btn-sm" onClick={handleUndo} disabled={botThinking}>
@@ -492,10 +691,15 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             <button className="bc-btn bc-btn-sm" onClick={handleCopyPgn}>
               <Copy size={13} /> {pgnCopied ? 'Copied PGN!' : 'Copy PGN'}
             </button>
+            {onCloseEmbedded && (
+              <button className="bc-btn bc-btn-sm" onClick={onCloseEmbedded}>
+                <ArrowLeft size={13} /> Back to Bots
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="bc-card">
+        <div className="bc-card" style={cardStyle}>
           <div className="bc-card-title">Moves ({history.length})</div>
           <div
             style={{

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import manifest from '../public/manifest.json';
 import {
   ChessComAdapter,
   findAllBotsAnchor,
@@ -117,5 +118,28 @@ describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
       getPieceSvgDataUri(c as 'bp', 'pixel'),
     );
     expect(new Set(uris).size).toBe(6);
+  });
+
+  it('gives all 5 Cat Bots unique illustrated SVG data URIs', () => {
+    const catBots = LEGACY_BOTS.filter((b) => b.packName === 'Cat Bots');
+    expect(catBots.length).toBe(5);
+    for (const bot of catBots) {
+      expect(bot.avatar.startsWith('data:image/svg+xml;utf8,')).toBe(true);
+    }
+    expect(new Set(catBots.map((b) => b.avatar)).size).toBe(5);
+  });
+
+  it('strictly rejects non-computer paths in isPlayComputerPath', () => {
+    expect(isPlayComputerPath('/play/online')).toBe(false);
+    expect(isPlayComputerPath('/game/live/12345')).toBe(false);
+    expect(isPlayComputerPath('/puzzles')).toBe(false);
+  });
+
+  it('scopes web_accessible_resources in manifest.json strictly to chess.com', () => {
+    const war = manifest.web_accessible_resources[0];
+    expect(war.resources).toEqual(
+      expect.arrayContaining(['arena.html', 'assets/*', 'engine/*']),
+    );
+    expect(war.matches).toEqual(['https://*.chess.com/*']);
   });
 });

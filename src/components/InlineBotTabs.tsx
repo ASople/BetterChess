@@ -3,15 +3,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { groupLegacyBotsByPack, LEGACY_BOTS } from '../bots/legacyBots';
 import type { CustomBot, LegacyBot } from '../types/bots';
 
-type BotTabId = 'Live' | 'All' | '2020' | '2021' | '2022' | '2023' | '2024' | 'Custom';
+type BotTabId = 'Live' | 'All' | '2024' | '2023' | '2022' | '2021' | '2020' | 'Custom';
 
-const TABS: BotTabId[] = ['Live', 'All', '2020', '2021', '2022', '2023', '2024', 'Custom'];
+const TABS: BotTabId[] = ['Live', 'All', '2024', '2023', '2022', '2021', '2020', 'Custom'];
 
 interface InlineBotTabsProps {
   customBots: CustomBot[];
   onModeChange: (isArchiveActive: boolean) => void;
   onPlayLegacy: (bot: LegacyBot) => void;
   onPlayCustom: (bot: CustomBot) => void;
+  onPlayInNewTab: (params: { legacyId?: string; botId?: string }) => void;
 }
 
 export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
@@ -19,10 +20,15 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
   onModeChange,
   onPlayLegacy,
   onPlayCustom,
+  onPlayInNewTab,
 }) => {
   const [activeTab, setActiveTab] = useState<BotTabId>('Live');
   const [query, setQuery] = useState('');
   const [openPacks, setOpenPacks] = useState<Record<string, boolean>>({});
+  const [selectedLegacyId, setSelectedLegacyId] = useState<string>('legacy-mittens');
+  const [selectedCustomId, setSelectedCustomId] = useState<string>(customBots[0]?.id ?? '');
+  const [hoveredBotId, setHoveredBotId] = useState<string | null>(null);
+  const [playHover, setPlayHover] = useState(false);
 
   useEffect(() => {
     onModeChange(activeTab !== 'Live');
@@ -55,16 +61,171 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
     );
   }, [customBots, query]);
 
-  // Auto-open the first pack when user switches to a specific year (e.g. 2023 -> Cat Bots)
+  // Auto-open the first pack when switching to a specific year and ensure a valid selection
   useEffect(() => {
-    if (packs.length > 0 && activeTab !== 'Live' && activeTab !== 'All' && activeTab !== 'Custom') {
+    if (activeTab === 'Live') return;
+    if (activeTab === 'Custom') {
+      if (filteredCustom.length > 0 && !filteredCustom.some((b) => b.id === selectedCustomId)) {
+        setSelectedCustomId(filteredCustom[0].id);
+      }
+      return;
+    }
+
+    if (packs.length > 0 && activeTab !== 'All') {
       const firstKey = `${packs[0].year}:${packs[0].packName}`;
       setOpenPacks((prev) => ({ ...prev, [firstKey]: true }));
     }
-  }, [activeTab, packs]);
+
+    if (filteredLegacy.length > 0 && !filteredLegacy.some((b) => b.id === selectedLegacyId)) {
+      const mittens = filteredLegacy.find((b) => b.id === 'legacy-mittens');
+      setSelectedLegacyId((mittens ?? filteredLegacy[0]).id);
+    }
+  }, [activeTab, packs, filteredLegacy, filteredCustom, selectedLegacyId, selectedCustomId]);
+
+  const selectedLegacy = useMemo(
+    () => filteredLegacy.find((b) => b.id === selectedLegacyId) ?? filteredLegacy[0] ?? null,
+    [filteredLegacy, selectedLegacyId],
+  );
+
+  const selectedCustom = useMemo(
+    () => filteredCustom.find((b) => b.id === selectedCustomId) ?? filteredCustom[0] ?? null,
+    [filteredCustom, selectedCustomId],
+  );
+
+  const activeHero =
+    activeTab === 'Custom'
+      ? selectedCustom
+        ? {
+            name: selectedCustom.name,
+            avatar: selectedCustom.avatar,
+            elo: selectedCustom.displayElo,
+            speech: selectedCustom.chatLines.onStart,
+            subtitle: `UCI ${selectedCustom.engineStrength}/20 · ${selectedCustom.style}`,
+          }
+        : null
+      : selectedLegacy
+        ? {
+            name: selectedLegacy.name,
+            avatar: selectedLegacy.avatar,
+            elo: selectedLegacy.recreationBot.displayElo,
+            speech: selectedLegacy.recreationBot.chatLines.onStart,
+            subtitle: `${selectedLegacy.packName} · ${selectedLegacy.year}`,
+          }
+        : null;
 
   const togglePack = (key: string) => {
     setOpenPacks((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const renderTabStrip = () => (
+    <div style={{ marginBottom: activeTab === 'Live' ? 0 : 8 }}>
+      <div
+        style={{
+          fontSize: 10,
+          fontWeight: 700,
+          letterSpacing: '0.04em',
+          color: '#a8a29e',
+          marginBottom: 5,
+          textTransform: 'uppercase',
+        }}
+      >
+        Bot Archive
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+        {TABS.map((tab) => {
+          const isActive = activeTab === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              style={{
+                padding: '4px 9px',
+                borderRadius: 6,
+                border: isActive
+                  ? '1px solid #95cc5c'
+                  : '1px solid rgba(255, 255, 255, 0.08)',
+                background: isActive ? '#81b64c' : 'rgba(48, 46, 43, 0.94)',
+                color: isActive ? '#ffffff' : '#d6d3d1',
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.14s ease',
+              }}
+            >
+              {tab}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const renderTile = (
+    id: string,
+    name: string,
+    avatar: string,
+    elo: number,
+    isSelected: boolean,
+    onSelect: () => void,
+    onDoublePlay: () => void,
+  ) => {
+    const isHovered = hoveredBotId === id;
+    return (
+      <div key={id} style={{ position: 'relative' }}>
+        {isHovered && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 'calc(100% + 5px)',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              background: '#161513',
+              color: '#f8fafc',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              borderRadius: 6,
+              padding: '3px 7px',
+              fontSize: 10,
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              zIndex: 20,
+              pointerEvents: 'none',
+              boxShadow: '0 6px 16px rgba(0, 0, 0, 0.45)',
+            }}
+          >
+            {name} ({elo})
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={onSelect}
+          onDoubleClick={onDoublePlay}
+          onMouseEnter={() => setHoveredBotId(id)}
+          onMouseLeave={() => setHoveredBotId((prev) => (prev === id ? null : prev))}
+          title={`${name} (${elo})`}
+          style={{
+            width: '100%',
+            aspectRatio: '1 / 1',
+            padding: 0,
+            borderRadius: 6,
+            overflow: 'hidden',
+            background: '#22201d',
+            border: isSelected ? '2px solid #81b64c' : '2px solid rgba(255, 255, 255, 0.08)',
+            boxShadow: isSelected ? '0 0 12px rgba(129, 182, 76, 0.45)' : 'none',
+            cursor: 'pointer',
+            display: 'block',
+            transition: 'transform 0.12s ease, border-color 0.12s ease',
+            transform: isHovered ? 'translateY(-1px)' : 'none',
+          }}
+        >
+          <img
+            src={avatar}
+            alt={name}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -76,73 +237,119 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
         marginBottom: 10,
       }}
     >
-      {/* Inline Tabs Row right under "Все боты" / "All Bots" */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 5,
-          alignItems: 'center',
-          marginBottom: activeTab === 'Live' ? 0 : 10,
-        }}
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab;
-          return (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setActiveTab(tab)}
-              style={{
-                padding: '4px 10px',
-                borderRadius: 999,
-                border: isActive
-                  ? '1px solid rgba(139, 92, 246, 0.8)'
-                  : '1px solid rgba(148, 163, 184, 0.24)',
-                background: isActive
-                  ? 'linear-gradient(135deg, #8b5cf6, #3b82f6)'
-                  : 'rgba(18, 20, 31, 0.78)',
-                color: isActive ? '#ffffff' : '#cbd5e1',
-                fontSize: 11,
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              {tab}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Archive / Pack Browser (replaces native bot accordions when tab != Live) */}
-      {activeTab !== 'Live' && (
+      {activeTab === 'Live' ? (
+        renderTabStrip()
+      ) : (
         <div
           style={{
-            background: 'rgba(14, 16, 26, 0.84)',
+            background: 'rgba(38, 36, 33, 0.94)',
             backdropFilter: 'blur(8px)',
-            border: '1px solid rgba(148, 163, 184, 0.18)',
-            borderRadius: 12,
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+            borderRadius: 10,
             padding: 10,
           }}
         >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-              gap: 8,
-            }}
-          >
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#c4b5fd' }}>
-              BetterChess Archive · {activeTab}
-            </span>
-            <span style={{ fontSize: 10, color: '#94a3b8' }}>
-              Local Stockfish · No API Hooks
-            </span>
-          </div>
+          {/* Top Selected Bot Hero Card + White Speech Bubble */}
+          {activeHero && (
+            <div
+              style={{
+                background: 'rgba(48, 46, 43, 0.94)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                borderRadius: 8,
+                padding: 10,
+                marginBottom: 10,
+              }}
+            >
+              <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <img
+                  src={activeHero.avatar}
+                  alt={activeHero.name}
+                  style={{
+                    width: 58,
+                    height: 58,
+                    borderRadius: 8,
+                    flexShrink: 0,
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                  }}
+                />
+                <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: -6,
+                      top: 14,
+                      width: 0,
+                      height: 0,
+                      borderTop: '6px solid transparent',
+                      borderBottom: '6px solid transparent',
+                      borderRight: '7px solid #ffffff',
+                    }}
+                  />
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      color: '#262421',
+                      borderRadius: 8,
+                      padding: '7px 10px',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      lineHeight: 1.35,
+                      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
+                    }}
+                  >
+                    &ldquo;{activeHero.speech}&rdquo;
+                  </div>
+                </div>
+              </div>
 
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginTop: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 800, fontSize: 13, color: '#ffffff' }}>
+                    {activeHero.name}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#d6d3d1',
+                      background: 'rgba(22, 21, 19, 0.85)',
+                      padding: '2px 6px',
+                      borderRadius: 5,
+                    }}
+                  >
+                    {activeHero.elo}
+                  </span>
+                  <span style={{ fontSize: 10, color: '#a8a29e' }}>{activeHero.subtitle}</span>
+                </div>
+                <span
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    color: '#a3e635',
+                    background: 'rgba(129, 182, 76, 0.14)',
+                    border: '1px solid rgba(129, 182, 76, 0.35)',
+                    padding: '2px 6px',
+                    borderRadius: 999,
+                  }}
+                >
+                  Local Stockfish
+                </span>
+              </div>
+            </div>
+          )}
+
+          {renderTabStrip()}
+
+          {/* Search Input */}
           <div style={{ position: 'relative', marginBottom: 8 }}>
             <Search
               size={13}
@@ -151,21 +358,21 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                 left: 9,
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
+                color: '#a8a29e',
               }}
             />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search bots or packs (e.g. Mittens, Cat Bots)..."
+              placeholder="Search bots or groups..."
               style={{
                 width: '100%',
                 boxSizing: 'border-box',
-                padding: '6px 10px 6px 28px',
-                borderRadius: 8,
-                border: '1px solid rgba(148, 163, 184, 0.2)',
-                background: 'rgba(10, 11, 16, 0.9)',
+                padding: '7px 10px 7px 28px',
+                borderRadius: 7,
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: 'rgba(22, 21, 19, 0.88)',
                 color: '#f8fafc',
                 fontSize: 12,
                 outline: 'none',
@@ -173,207 +380,232 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
             />
           </div>
 
-          {activeTab === 'Custom' ? (
-            filteredCustom.length === 0 ? (
-              <div style={{ fontSize: 12, color: '#94a3b8', padding: 8 }}>
-                No custom bots found. Create one in the BetterChess panel!
-              </div>
-            ) : (
-              filteredCustom.map((bot) => (
+          {/* Bot Packs / Custom Bots Grid */}
+          <div style={{ maxHeight: 280, overflowY: 'auto', paddingRight: 2 }}>
+            {activeTab === 'Custom' ? (
+              filteredCustom.length === 0 ? (
+                <div style={{ fontSize: 12, color: '#a8a29e', padding: 8 }}>
+                  No custom bots found. Create one in the BetterChess panel!
+                </div>
+              ) : (
                 <div
-                  key={bot.id}
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: 8,
                     borderRadius: 8,
-                    background: 'rgba(25, 28, 43, 0.85)',
-                    border: '1px solid rgba(148, 163, 184, 0.14)',
-                    marginBottom: 6,
+                    background: 'rgba(48, 46, 43, 0.94)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    padding: '10px',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                    gap: 6,
                   }}
                 >
-                  <img
-                    src={bot.avatar}
-                    alt={bot.name}
-                    style={{ width: 38, height: 38, borderRadius: 8, flexShrink: 0 }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 12 }}>
-                      {bot.name}{' '}
-                      <span style={{ color: '#c4b5fd', fontWeight: 600 }}>({bot.displayElo})</span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                      UCI {bot.engineStrength}/20 · {bot.style}
-                    </div>
+                  {filteredCustom.map((bot) =>
+                    renderTile(
+                      bot.id,
+                      bot.name,
+                      bot.avatar,
+                      bot.displayElo,
+                      selectedCustom?.id === bot.id,
+                      () => setSelectedCustomId(bot.id),
+                      () => onPlayCustom(bot),
+                    ),
+                  )}
+                </div>
+              )
+            ) : packs.length === 0 ? (
+              <div style={{ fontSize: 12, color: '#a8a29e', padding: 8 }}>
+                No archived bots match your search.
+              </div>
+            ) : (
+              packs.map((pack) => {
+                const key = `${pack.year}:${pack.packName}`;
+                const isOpen = Boolean(openPacks[key]);
+                return (
+                  <div
+                    key={key}
+                    style={{
+                      borderRadius: 8,
+                      background: 'rgba(48, 46, 43, 0.94)',
+                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      marginBottom: 6,
+                      overflow: 'visible',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => togglePack(key)}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '8px 10px',
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#f8fafc',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <img
+                          src={pack.bots[0].avatar}
+                          alt={pack.packName}
+                          style={{ width: 28, height: 28, borderRadius: 6, flexShrink: 0 }}
+                        />
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 12,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {pack.packName}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 700,
+                            color: '#d6d3d1',
+                            background: 'rgba(22, 21, 19, 0.88)',
+                            padding: '2px 6px',
+                            borderRadius: 4,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {pack.year}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          color: '#a8a29e',
+                          fontSize: 11,
+                          flexShrink: 0,
+                        }}
+                      >
+                        <span>{pack.bots.length} bots</span>
+                        {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      </div>
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        style={{
+                          padding: '6px 10px 10px',
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                          gap: 6,
+                        }}
+                      >
+                        {pack.bots.map((bot) =>
+                          renderTile(
+                            bot.id,
+                            bot.name,
+                            bot.avatar,
+                            bot.recreationBot.displayElo,
+                            selectedLegacy?.id === bot.id,
+                            () => setSelectedLegacyId(bot.id),
+                            () => onPlayLegacy(bot),
+                          ),
+                        )}
+                      </div>
+                    )}
                   </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Bottom Signature Chess.com Green Play Row */}
+          {(activeTab === 'Custom' ? selectedCustom : selectedLegacy) && (
+            <div style={{ display: 'flex', gap: 6, marginTop: 10, alignItems: 'center' }}>
+              <button
+                type="button"
+                onMouseEnter={() => setPlayHover(true)}
+                onMouseLeave={() => setPlayHover(false)}
+                onClick={() => {
+                  if (activeTab === 'Custom' && selectedCustom) {
+                    onPlayCustom(selectedCustom);
+                  } else if (selectedLegacy) {
+                    onPlayLegacy(selectedLegacy);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: playHover ? '#95cc5c' : '#81b64c',
+                  boxShadow: '0 4px 0 #4f772d',
+                  color: '#ffffff',
+                  fontSize: 13,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  transition: 'background 0.14s ease',
+                }}
+              >
+                <Play size={14} fill="#ffffff" />
+                Play vs {activeTab === 'Custom' ? selectedCustom?.name : selectedLegacy?.name}
+              </button>
+
+              <button
+                type="button"
+                title="Open in New Tab"
+                onClick={() => {
+                  if (activeTab === 'Custom' && selectedCustom) {
+                    onPlayInNewTab({ botId: selectedCustom.id });
+                  } else if (selectedLegacy) {
+                    onPlayInNewTab({ legacyId: selectedLegacy.id });
+                  }
+                }}
+                style={{
+                  padding: '9px 10px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  background: 'rgba(48, 46, 43, 0.94)',
+                  color: '#e7e5e4',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <ExternalLink size={13} />
+              </button>
+
+              {activeTab !== 'Custom' &&
+                selectedLegacy?.status === 'Available' &&
+                selectedLegacy.originalUrl && (
                   <button
                     type="button"
-                    onClick={() => onPlayCustom(bot)}
+                    title="Open official Chess.com bot"
+                    onClick={() => window.location.assign(selectedLegacy.originalUrl!)}
                     style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '6px 10px',
-                      borderRadius: 7,
-                      border: 'none',
-                      background: 'linear-gradient(135deg, #8b5cf6, #3b82f6)',
-                      color: '#fff',
+                      padding: '9px 10px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(129, 182, 76, 0.35)',
+                      background: 'rgba(129, 182, 76, 0.14)',
+                      color: '#bef264',
                       fontSize: 11,
                       fontWeight: 700,
                       cursor: 'pointer',
                     }}
                   >
-                    <Play size={11} /> Play
+                    Official
                   </button>
-                </div>
-              ))
-            )
-          ) : packs.length === 0 ? (
-            <div style={{ fontSize: 12, color: '#94a3b8', padding: 8 }}>
-              No archived bots match your search.
+                )}
             </div>
-          ) : (
-            packs.map((pack) => {
-              const key = `${pack.year}:${pack.packName}`;
-              const isOpen = Boolean(openPacks[key]);
-              return (
-                <div
-                  key={key}
-                  style={{
-                    borderRadius: 9,
-                    background: 'rgba(25, 28, 43, 0.82)',
-                    border: '1px solid rgba(148, 163, 184, 0.16)',
-                    marginBottom: 6,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => togglePack(key)}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 10px',
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#f8fafc',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <img
-                        src={pack.bots[0].avatar}
-                        alt={pack.packName}
-                        style={{ width: 28, height: 28, borderRadius: 7 }}
-                      />
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 12 }}>
-                          {pack.packName}
-                        </div>
-                        <div style={{ fontSize: 10, color: '#94a3b8' }}>{pack.year}</div>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#94a3b8', fontSize: 11 }}>
-                      <span>{pack.bots.length} bots</span>
-                      {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    </div>
-                  </button>
-
-                  {isOpen && (
-                    <div style={{ padding: '0 8px 8px 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {pack.bots.map((bot) => (
-                        <div
-                          key={bot.id}
-                          style={{
-                            display: 'flex',
-                            gap: 9,
-                            alignItems: 'center',
-                            padding: 7,
-                            borderRadius: 8,
-                            background: 'rgba(10, 11, 16, 0.72)',
-                            border: '1px solid rgba(148, 163, 184, 0.12)',
-                          }}
-                        >
-                          <img
-                            src={bot.avatar}
-                            alt={bot.name}
-                            style={{ width: 36, height: 36, borderRadius: 8, flexShrink: 0 }}
-                          />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 700, fontSize: 12 }}>
-                              {bot.name}{' '}
-                              <span style={{ fontSize: 10, color: '#a78bfa', fontWeight: 600 }}>
-                                {bot.estimatedElo}
-                              </span>
-                            </div>
-                            <div
-                              style={{
-                                fontSize: 10,
-                                color: '#cbd5e1',
-                                fontStyle: 'italic',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                              title={bot.recreationBot.chatLines.onStart}
-                            >
-                              &ldquo;{bot.recreationBot.chatLines.onStart}&rdquo;
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                            {bot.status === 'Available' && bot.originalUrl && (
-                              <button
-                                type="button"
-                                onClick={() => window.location.assign(bot.originalUrl!)}
-                                title="Open on Chess.com"
-                                style={{
-                                  padding: '5px 7px',
-                                  borderRadius: 6,
-                                  border: '1px solid rgba(148, 163, 184, 0.25)',
-                                  background: 'rgba(30, 41, 59, 0.8)',
-                                  color: '#e2e8f0',
-                                  fontSize: 10,
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 3,
-                                }}
-                              >
-                                <ExternalLink size={10} />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onPlayLegacy(bot)}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                padding: '5px 9px',
-                                borderRadius: 6,
-                                border: 'none',
-                                background: 'linear-gradient(135deg, #8b5cf6, #3b82f6)',
-                                color: '#fff',
-                                fontSize: 11,
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <Play size={10} /> Play
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })
           )}
         </div>
       )}

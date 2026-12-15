@@ -1,6 +1,6 @@
-import { Crown } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { ArrowLeft, Crown, ExternalLink } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import {
   ChessComAdapter,
   findAllBotsAnchor,
@@ -49,6 +49,12 @@ const ContentOverlayApp: React.FC<{
     isPlayComputerPath(window.location.pathname),
   );
   const [inlineMounted, setInlineMounted] = useState(false);
+  const [embeddedMatch, setEmbeddedMatch] = useState<{
+    botId?: string;
+    famousId?: string;
+    legacyId?: string;
+  } | null>(null);
+  const inlineRootRef = useRef<Root | null>(null);
 
   const openArena = (params?: { botId?: string; famousId?: string; legacyId?: string }) => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
@@ -56,11 +62,28 @@ const ContentOverlayApp: React.FC<{
     }
   };
 
+  const launchMatch = (params: { botId?: string; famousId?: string; legacyId?: string }) => {
+    if (
+      isPlayComputerPath(window.location.pathname) &&
+      typeof chrome !== 'undefined' &&
+      typeof chrome.runtime?.getURL === 'function'
+    ) {
+      setOpen(false);
+      setEmbeddedMatch(params);
+      return;
+    }
+    openArena(params);
+  };
+
   const syncInlineTabs = (enabled: boolean, botsList: CustomBot[]) => {
     const existing = document.getElementById(INLINE_BOTS_HOST_ID);
     const shouldShow = enabled && isPlayComputerPath(window.location.pathname);
 
     if (!shouldShow) {
+      if (inlineRootRef.current) {
+        inlineRootRef.current.unmount();
+        inlineRootRef.current = null;
+      }
       if (existing) {
         toggleNativeBotSiblings(existing, false);
         existing.remove();
@@ -69,9 +92,22 @@ const ContentOverlayApp: React.FC<{
       return;
     }
 
-    if (existing) {
+    if (existing && inlineRootRef.current) {
+      inlineRootRef.current.render(
+        <InlineBotTabs
+          customBots={botsList}
+          onModeChange={(archiveActive) => toggleNativeBotSiblings(existing, archiveActive)}
+          onPlayLegacy={(bot) => launchMatch({ legacyId: bot.id })}
+          onPlayCustom={(bot) => launchMatch({ botId: bot.id })}
+          onPlayInNewTab={openArena}
+        />,
+      );
       setInlineMounted(true);
       return;
+    }
+
+    if (existing) {
+      existing.remove();
     }
 
     const anchor = findAllBotsAnchor(document);
@@ -88,12 +124,15 @@ const ContentOverlayApp: React.FC<{
     const mount = document.createElement('div');
     shadow.appendChild(mount);
 
-    createRoot(mount).render(
+    const root = createRoot(mount);
+    inlineRootRef.current = root;
+    root.render(
       <InlineBotTabs
         customBots={botsList}
         onModeChange={(archiveActive) => toggleNativeBotSiblings(host, archiveActive)}
-        onPlayLegacy={(bot) => openArena({ legacyId: bot.id })}
-        onPlayCustom={(bot) => openArena({ botId: bot.id })}
+        onPlayLegacy={(bot) => launchMatch({ legacyId: bot.id })}
+        onPlayCustom={(bot) => launchMatch({ botId: bot.id })}
+        onPlayInNewTab={openArena}
       />,
     );
     setInlineMounted(true);
@@ -175,6 +214,54 @@ const ContentOverlayApp: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, previewTheme, customBots, onComputerPage]);
 
+  // Strict guardrail: never keep embedded arena mounted outside /play/computer or when disabled
+  useEffect(() => {
+    if (!onComputerPage || !config.settings.enabled) {
+      setEmbeddedMatch(null);
+    }
+  }, [onComputerPage, config.settings.enabled]);
+
+  useEffect(() => {
+    if (!embeddedMatch) return;
+    const extOrigin =
+      typeof chrome !== 'undefined' && chrome.runtime?.getURL
+        ? new URL(chrome.runtime.getURL('arena.html')).origin
+        : '';
+
+    const onMessage = (event: MessageEvent) => {
+      if (
+        extOrigin &&
+        event.origin === extOrigin &&
+        event.data?.type === 'BETTERCHESS_CLOSE_EMBEDDED_ARENA'
+      ) {
+        setEmbeddedMatch(null);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setEmbeddedMatch(null);
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [embeddedMatch]);
+
+  const embeddedIframeUrl = useMemo(() => {
+    if (!embeddedMatch || typeof chrome === 'undefined' || !chrome.runtime?.getURL) {
+      return '';
+    }
+    const query = new URLSearchParams({ embedded: '1' });
+    if (embeddedMatch.botId) query.set('botId', embeddedMatch.botId);
+    if (embeddedMatch.famousId) query.set('famousId', embeddedMatch.famousId);
+    if (embeddedMatch.legacyId) query.set('legacyId', embeddedMatch.legacyId);
+    return chrome.runtime.getURL(`arena.html?${query.toString()}`);
+  }, [embeddedMatch]);
+
   const allThemes = useMemo(() => [...DEFAULT_THEMES, ...customThemes], [customThemes]);
 
   const handleUpdateConfig = (next: BetterChessConfig, label?: string) => {
@@ -238,10 +325,120 @@ const ContentOverlayApp: React.FC<{
       {onComputerPage && config.settings.enabled && !open && !inlineMounted && (
         <ComputerPageShelf
           customBots={customBots}
-          onPlayLegacy={(bot) => openArena({ legacyId: bot.id })}
-          onPlayCustom={(bot) => openArena({ botId: bot.id })}
-          onPlayFamous={(player) => openArena({ famousId: player.id })}
+          onPlayLegacy={(bot) => launchMatch({ legacyId: bot.id })}
+          onPlayCustom={(bot) => launchMatch({ botId: bot.id })}
+          onPlayFamous={(player) => launchMatch({ famousId: player.id })}
         />
+      )}
+
+      {embeddedMatch && embeddedIframeUrl && onComputerPage && config.settings.enabled && (
+        <div
+          onClick={() => setEmbeddedMatch(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2147483642,
+            background: 'rgba(10, 11, 16, 0.62)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 'min(1000px, calc(100vw - 32px))',
+              height: 'min(690px, calc(100vh - 32px))',
+              borderRadius: 14,
+              overflow: 'hidden',
+              background: '#262421',
+              border: '1px solid rgba(129, 182, 76, 0.45)',
+              boxShadow: '0 24px 70px rgba(0, 0, 0, 0.72)',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div
+              style={{
+                height: 40,
+                background: '#1f1d1b',
+                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                padding: '0 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexShrink: 0,
+                fontFamily: 'Inter, system-ui, sans-serif',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: '#f8fafc' }}>
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#81b64c',
+                    boxShadow: '0 0 8px #81b64c',
+                  }}
+                />
+                <span>BetterChess On-Page Arena · Local Stockfish (Offline Training)</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const params = embeddedMatch;
+                    setEmbeddedMatch(null);
+                    openArena(params);
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '5px 9px',
+                    borderRadius: 6,
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    background: '#302e2b',
+                    color: '#e7e5e4',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ExternalLink size={12} /> Open Full Tab
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEmbeddedMatch(null)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    border: 'none',
+                    background: '#81b64c',
+                    color: '#ffffff',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ArrowLeft size={12} /> Back to Bots
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={embeddedIframeUrl}
+              title="BetterChess On-Page Training Arena"
+              style={{ flex: 1, width: '100%', border: 'none', background: '#262421' }}
+              allow="clipboard-write"
+            />
+          </div>
+        </div>
       )}
 
       {!open && (
@@ -306,9 +503,9 @@ const ContentOverlayApp: React.FC<{
             onSaveBots={handleSaveBots}
             onResetAll={() => handleUpdateConfig(DEFAULT_CONFIG, 'Reset all settings')}
             onOpenArena={openArena}
-            onPlayCustomBot={(bot: CustomBot) => openArena({ botId: bot.id })}
-            onPlayFamousPlayer={(player: FamousPlayer) => openArena({ famousId: player.id })}
-            onPlayLegacyBot={(bot: LegacyBot) => openArena({ legacyId: bot.id })}
+            onPlayCustomBot={(bot: CustomBot) => launchMatch({ botId: bot.id })}
+            onPlayFamousPlayer={(player: FamousPlayer) => launchMatch({ famousId: player.id })}
+            onPlayLegacyBot={(bot: LegacyBot) => launchMatch({ legacyId: bot.id })}
             onClose={() => setOpen(false)}
           />
         </div>
