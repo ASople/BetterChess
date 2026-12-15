@@ -1,9 +1,10 @@
 import { Crown } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChessComAdapter, type AdapterHealth } from '../adapters/chessComAdapter';
+import { ChessComAdapter, isPlayComputerPath, type AdapterHealth } from '../adapters/chessComAdapter';
 import { DEFAULT_CUSTOM_BOTS } from '../bots/botPresets';
 import { BetterChessPanel } from '../components/BetterChessPanel';
+import { ComputerPageShelf } from '../components/ComputerPageShelf';
 import { StyleManager } from '../customization/styleManager';
 import {
   DEFAULT_CONFIG,
@@ -36,6 +37,9 @@ const ContentOverlayApp: React.FC<{
   const [matchHistory, setMatchHistory] = useState<MatchRecord[]>([]);
   const [previewTheme, setPreviewTheme] = useState<BetterChessTheme | null>(null);
   const [health, setHealth] = useState<AdapterHealth>(() => adapter.inspectHealth());
+  const [onComputerPage, setOnComputerPage] = useState(() =>
+    isPlayComputerPath(window.location.pathname),
+  );
 
   const applyEffectiveConfig = (cfg: BetterChessConfig, preview: BetterChessTheme | null) => {
     const effective: BetterChessConfig = preview
@@ -71,6 +75,7 @@ const ContentOverlayApp: React.FC<{
 
     adapter.startObserving(() => {
       setHealth(adapter.inspectHealth());
+      setOnComputerPage(isPlayComputerPath(window.location.pathname));
       loadConfig().then((latest) => applyEffectiveConfig(latest, null));
     });
 
@@ -172,6 +177,15 @@ const ContentOverlayApp: React.FC<{
 
   return (
     <>
+      {onComputerPage && config.settings.enabled && !open && (
+        <ComputerPageShelf
+          customBots={customBots}
+          onPlayLegacy={(bot) => openArena({ legacyId: bot.id })}
+          onPlayCustom={(bot) => openArena({ botId: bot.id })}
+          onPlayFamous={(player) => openArena({ famousId: player.id })}
+        />
+      )}
+
       {!open && (
         <button
           type="button"

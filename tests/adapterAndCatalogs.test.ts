@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChessComAdapter } from '../src/adapters/chessComAdapter';
+import { ChessComAdapter, isPlayComputerPath } from '../src/adapters/chessComAdapter';
 import { FAMOUS_PLAYERS } from '../src/bots/famousPlayers';
 import { LEGACY_BOTS } from '../src/bots/legacyBots';
 import { AnimationsEngine } from '../src/customization/animationsEngine';
@@ -24,12 +24,19 @@ describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
   });
 
   it('includes honest statuses on Legacy Bots and originalUrl only when Available', () => {
+    expect(LEGACY_BOTS.length).toBeGreaterThanOrEqual(12);
     for (const bot of LEGACY_BOTS) {
       expect(['Available', 'Archived', 'Custom Recreation']).toContain(bot.status);
       if (bot.status !== 'Available') {
         expect(bot.originalUrl).toBeUndefined();
       }
     }
+  });
+
+  it('detects /play/computer paths accurately for UI shelf mounting', () => {
+    expect(isPlayComputerPath('/play/computer')).toBe(true);
+    expect(isPlayComputerPath('/play/computer/Martin')).toBe(true);
+    expect(isPlayComputerPath('/play/online')).toBe(false);
   });
 
   it('includes all 5 Famous Players with Bobby Fischer using Fischer Style', () => {

@@ -5,6 +5,10 @@ export interface AdapterHealth {
   lastCheckedAt: string;
 }
 
+export function isPlayComputerPath(pathname: string): boolean {
+  return pathname.toLowerCase().startsWith('/play/computer');
+}
+
 export const CHESS_COM_SELECTORS = {
   boardContainers: [
     'wc-chess-board',
