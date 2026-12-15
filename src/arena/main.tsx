@@ -52,9 +52,27 @@ const ArenaApp: React.FC = () => {
 
   const params = new URLSearchParams(window.location.search);
   const isEmbedded = params.get('embedded') === '1';
+  const isDocked = params.get('docked') === '1';
+  const boardPxParam = Number(params.get('boardPx')) || undefined;
+  const gapParam = Number(params.get('gap')) || undefined;
   const initialTab = params.get('tab') === 'studio' ? 'studio' : 'arena';
   const [activeTab, setActiveTab] = useState<'arena' | 'studio'>(initialTab);
   const [activeBot, setActiveBot] = useState<CustomBot>(DEFAULT_CUSTOM_BOTS[0]);
+
+  useEffect(() => {
+    if (!isDocked) return;
+    const prevHtmlBg = document.documentElement.style.background;
+    const prevBodyBg = document.body.style.background;
+    const prevBodyMargin = document.body.style.margin;
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+    document.body.style.margin = '0';
+    return () => {
+      document.documentElement.style.background = prevHtmlBg;
+      document.body.style.background = prevBodyBg;
+      document.body.style.margin = prevBodyMargin;
+    };
+  }, [isDocked]);
 
   useEffect(() => {
     if (!isEmbedded) return;
@@ -169,9 +187,9 @@ const ArenaApp: React.FC = () => {
       <div
         style={{
           minHeight: '100vh',
-          background: '#262421',
+          background: isDocked ? 'transparent' : '#262421',
           color: 'var(--bc-text)',
-          padding: '12px 16px',
+          padding: isDocked ? '0' : '12px 16px',
           boxSizing: 'border-box',
         }}
       >
@@ -184,8 +202,14 @@ const ArenaApp: React.FC = () => {
           }
           onRecordMatch={handleRecordMatch}
           embedded
+          docked={isDocked}
+          boardPx={boardPxParam}
+          sidebarGap={gapParam}
           onCloseEmbedded={() =>
             window.parent.postMessage({ type: 'BETTERCHESS_CLOSE_EMBEDDED_ARENA' }, '*')
+          }
+          onOpenFullTab={() =>
+            window.parent.postMessage({ type: 'BETTERCHESS_OPEN_FULL_TAB' }, '*')
           }
         />
       </div>

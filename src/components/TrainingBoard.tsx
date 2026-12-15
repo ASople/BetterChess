@@ -1,5 +1,5 @@
 import { Chess, type Square } from 'chess.js';
-import { ArrowLeft, Copy, FlipHorizontal, MessageSquare, RotateCcw, Shield, Undo2 } from 'lucide-react';
+import { ArrowLeft, Copy, ExternalLink, FlipHorizontal, MessageSquare, RotateCcw, Shield, Undo2 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getPieceSvgDataUri } from '../customization/pieceSvgFactory';
 import { FallbackMinimaxEngine } from '../engine/fallbackEngine';
@@ -14,7 +14,11 @@ interface TrainingBoardProps {
   config: BetterChessConfig;
   onRecordMatch: (record: MatchRecord) => void;
   embedded?: boolean;
+  docked?: boolean;
+  boardPx?: number;
+  sidebarGap?: number;
   onCloseEmbedded?: () => void;
+  onOpenFullTab?: () => void;
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -25,9 +29,14 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
   config,
   onRecordMatch,
   embedded = false,
+  docked = false,
+  boardPx,
+  sidebarGap,
   onCloseEmbedded,
+  onOpenFullTab,
 }) => {
   const chessRef = useRef(new Chess());
+  const dragFromRef = useRef<Square | null>(null);
   const engineRef = useRef<StockfishWasmEngine | null>(null);
   const fallbackRef = useRef(new FallbackMinimaxEngine());
 
@@ -260,6 +269,29 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
     }
   };
 
+  const handleDropOnSquare = (sq: Square) => {
+    const from = dragFromRef.current;
+    dragFromRef.current = null;
+    if (!from || from === sq) return;
+
+    const chess = chessRef.current;
+    if (gameState.over || chess.turn() !== playerColor || botThinking) return;
+
+    const moves = chess.moves({ square: from, verbose: true });
+    if (!moves.some((m) => m.to === sq)) return;
+
+    const piece = chess.get(from);
+    const isPromo =
+      piece?.type === 'p' &&
+      ((piece.color === 'w' && sq[1] === '8') || (piece.color === 'b' && sq[1] === '1'));
+
+    if (isPromo) {
+      setPendingPromo({ from, to: sq });
+    } else {
+      executePlayerMove(from, sq);
+    }
+  };
+
   const handleUndo = () => {
     if (botThinking) return;
     const chess = chessRef.current;
@@ -287,30 +319,55 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
   const displayFiles = flipped ? [...FILES].reverse() : FILES;
   const history = chessRef.current.history();
 
-  const cardStyle: React.CSSProperties | undefined = embedded
+  const cardStyle: React.CSSProperties | undefined = docked
     ? {
-        background: '#302e2b',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'rgba(18, 20, 26, 0.44)',
+        backdropFilter: 'blur(10px)',
+        border: '1px solid rgba(255, 255, 255, 0.14)',
         borderRadius: 10,
       }
-    : undefined;
+    : embedded
+      ? {
+          background: '#302e2b',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          borderRadius: 10,
+        }
+      : undefined;
 
-  const primaryBtnStyle: React.CSSProperties | undefined = embedded
+  const stripStyle: React.CSSProperties = docked
     ? {
-        background: '#81b64c',
-        borderColor: '#81b64c',
-        color: '#ffffff',
+        background: 'rgba(18, 20, 26, 0.44)',
+        backdropFilter: 'blur(10px)',
+        border: '1px solid rgba(255, 255, 255, 0.14)',
       }
-    : undefined;
+    : {
+        background: embedded ? '#302e2b' : 'rgba(25, 28, 43, 0.85)',
+        border: '1px solid rgba(255, 255, 255, 0.08)',
+      };
+
+  const primaryBtnStyle: React.CSSProperties | undefined =
+    embedded || docked
+      ? {
+          background: '#81b64c',
+          borderColor: '#81b64c',
+          color: '#ffffff',
+        }
+      : undefined;
+
+  const boardOpacity = Math.max(0.25, Math.min(1, config.board.opacity / 100));
 
   return (
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: embedded
-          ? 'minmax(320px, 500px) minmax(240px, 1fr)'
-          : 'minmax(320px, 500px) 1fr',
-        gap: 18,
+        gridTemplateColumns: docked
+          ? boardPx
+            ? `${boardPx}px minmax(240px, 1fr)`
+            : 'minmax(320px, min(580px, 60vw)) minmax(240px, 1fr)'
+          : embedded
+            ? 'minmax(320px, 500px) minmax(240px, 1fr)'
+            : 'minmax(320px, 500px) 1fr',
+        gap: docked ? (sidebarGap ?? 20) : 18,
         alignItems: 'start',
       }}
     >
@@ -325,8 +382,7 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             padding: '6px 10px',
             marginBottom: 8,
             borderRadius: 8,
-            background: embedded ? '#302e2b' : 'rgba(25, 28, 43, 0.85)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            ...stripStyle,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
@@ -372,6 +428,7 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             gridTemplateRows: 'repeat(8, 1fr)',
             borderRadius: 10,
             overflow: 'hidden',
+            opacity: boardOpacity,
             border: '1px solid var(--bc-border)',
             boxShadow: config.board.borderGlow
               ? `0 0 28px ${config.board.moveHighlightColor}55`
@@ -404,12 +461,20 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                     : config.board.lightSquare;
 
               const coordColor = isDark ? config.board.lightSquare : config.board.darkSquare;
+              const canDrag = Boolean(
+                piece && piece.color === playerColor && !gameState.over && !botThinking,
+              );
 
               return (
                 <button
                   key={sq}
                   type="button"
                   onClick={() => handleSquareClick(sq)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleDropOnSquare(sq);
+                  }}
                   style={{
                     backgroundColor: bg,
                     border: 'none',
@@ -419,7 +484,7 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    cursor: 'pointer',
+                    cursor: canDrag ? 'grab' : 'pointer',
                   }}
                 >
                   {fIdx === 0 && (
@@ -481,11 +546,26 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                     <img
                       src={pieceUrl}
                       alt={pieceCode ?? ''}
+                      draggable={canDrag}
+                      onDragStart={(e) => {
+                        if (!canDrag) {
+                          e.preventDefault();
+                          return;
+                        }
+                        dragFromRef.current = sq;
+                        setSelectedSq(sq);
+                        const moves = chessRef.current.moves({ square: sq, verbose: true });
+                        setLegalTargets(moves.map((m) => m.to as Square));
+                      }}
+                      onDragEnd={() => {
+                        dragFromRef.current = null;
+                      }}
                       style={{
                         width: `${config.pieces.scale}%`,
                         height: `${config.pieces.scale}%`,
                         objectFit: 'contain',
-                        pointerEvents: 'none',
+                        pointerEvents: canDrag ? 'auto' : 'none',
+                        cursor: canDrag ? 'grab' : 'default',
                       }}
                     />
                   )}
@@ -531,9 +611,8 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             padding: '6px 10px',
             marginTop: 8,
             borderRadius: 8,
-            background: embedded ? '#302e2b' : 'rgba(25, 28, 43, 0.85)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
             fontSize: 12,
+            ...stripStyle,
           }}
         >
           <div>
@@ -558,6 +637,49 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
       </div>
 
       <div>
+        {docked && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '7px 10px',
+              marginBottom: 10,
+              borderRadius: 10,
+              ...stripStyle,
+            }}
+          >
+            {onCloseEmbedded ? (
+              <button
+                type="button"
+                className="bc-btn bc-btn-sm"
+                style={primaryBtnStyle}
+                onClick={onCloseEmbedded}
+              >
+                <ArrowLeft size={13} /> Back to Bots
+              </button>
+            ) : (
+              <span />
+            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 10, color: '#cbd5e1', fontWeight: 600 }}>
+                Local Stockfish · Offline Recreation
+              </span>
+              {onOpenFullTab && (
+                <button
+                  type="button"
+                  title="Open in Full Tab"
+                  className="bc-btn bc-btn-sm"
+                  onClick={onOpenFullTab}
+                >
+                  <ExternalLink size={12} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {!embedded && (
           <div className="bc-alert info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Shield size={15} />

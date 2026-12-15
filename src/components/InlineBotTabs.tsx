@@ -124,9 +124,10 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
           fontSize: 10,
           fontWeight: 700,
           letterSpacing: '0.04em',
-          color: '#a8a29e',
+          color: '#e7e5e4',
           marginBottom: 5,
           textTransform: 'uppercase',
+          textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
         }}
       >
         Bot Archive
@@ -144,11 +145,13 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                 borderRadius: 6,
                 border: isActive
                   ? '1px solid #95cc5c'
-                  : '1px solid rgba(255, 255, 255, 0.08)',
-                background: isActive ? '#81b64c' : 'rgba(48, 46, 43, 0.94)',
-                color: isActive ? '#ffffff' : '#d6d3d1',
+                  : '1px solid rgba(255, 255, 255, 0.14)',
+                background: isActive ? '#81b64c' : 'rgba(14, 16, 22, 0.48)',
+                backdropFilter: isActive ? undefined : 'blur(6px)',
+                color: isActive ? '#ffffff' : '#e7e5e4',
                 fontSize: 11,
                 fontWeight: 700,
+                textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
                 cursor: 'pointer',
                 transition: 'all 0.14s ease',
               }}
@@ -242,19 +245,18 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
       ) : (
         <div
           style={{
-            background: 'rgba(38, 36, 33, 0.94)',
-            backdropFilter: 'blur(8px)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: 10,
-            padding: 10,
+            background: 'transparent',
+            border: 'none',
+            padding: '4px 0',
           }}
         >
           {/* Top Selected Bot Hero Card + White Speech Bubble */}
           {activeHero && (
             <div
               style={{
-                background: 'rgba(48, 46, 43, 0.94)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: 'rgba(18, 20, 26, 0.42)',
+                backdropFilter: 'blur(8px)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
                 borderRadius: 8,
                 padding: 10,
                 marginBottom: 10,
@@ -313,22 +315,37 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 800, fontSize: 13, color: '#ffffff' }}>
+                  <span
+                    style={{
+                      fontWeight: 800,
+                      fontSize: 13,
+                      color: '#ffffff',
+                      textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
+                    }}
+                  >
                     {activeHero.name}
                   </span>
                   <span
                     style={{
                       fontSize: 11,
                       fontWeight: 700,
-                      color: '#d6d3d1',
-                      background: 'rgba(22, 21, 19, 0.85)',
+                      color: '#e7e5e4',
+                      background: 'rgba(14, 16, 22, 0.56)',
                       padding: '2px 6px',
                       borderRadius: 5,
                     }}
                   >
                     {activeHero.elo}
                   </span>
-                  <span style={{ fontSize: 10, color: '#a8a29e' }}>{activeHero.subtitle}</span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      color: '#d6d3d1',
+                      textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
+                    }}
+                  >
+                    {activeHero.subtitle}
+                  </span>
                 </div>
                 <span
                   style={{
@@ -371,8 +388,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                 boxSizing: 'border-box',
                 padding: '7px 10px 7px 28px',
                 borderRadius: 7,
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                background: 'rgba(22, 21, 19, 0.88)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                background: 'rgba(14, 16, 22, 0.48)',
+                backdropFilter: 'blur(6px)',
                 color: '#f8fafc',
                 fontSize: 12,
                 outline: 'none',
@@ -391,8 +409,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                 <div
                   style={{
                     borderRadius: 8,
-                    background: 'rgba(48, 46, 43, 0.94)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    background: 'rgba(18, 20, 26, 0.42)',
+                    backdropFilter: 'blur(8px)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
                     padding: '10px',
                     display: 'grid',
                     gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
@@ -425,8 +444,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                     key={key}
                     style={{
                       borderRadius: 8,
-                      background: 'rgba(48, 46, 43, 0.94)',
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      background: 'rgba(18, 20, 26, 0.42)',
+                      backdropFilter: 'blur(8px)',
+                      border: '1px solid rgba(255, 255, 255, 0.14)',
                       marginBottom: 6,
                       overflow: 'visible',
                     }}
@@ -460,6 +480,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
+                            textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
                           }}
                         >
                           {pack.packName}
@@ -468,8 +489,8 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                           style={{
                             fontSize: 10,
                             fontWeight: 700,
-                            color: '#d6d3d1',
-                            background: 'rgba(22, 21, 19, 0.88)',
+                            color: '#e7e5e4',
+                            background: 'rgba(14, 16, 22, 0.56)',
                             padding: '2px 6px',
                             borderRadius: 4,
                             flexShrink: 0,
@@ -570,8 +591,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                 style={{
                   padding: '9px 10px',
                   borderRadius: 8,
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  background: 'rgba(48, 46, 43, 0.94)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  background: 'rgba(14, 16, 22, 0.48)',
+                  backdropFilter: 'blur(6px)',
                   color: '#e7e5e4',
                   fontSize: 12,
                   fontWeight: 700,

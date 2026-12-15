@@ -3,6 +3,18 @@ import type { BoardConfig, BoardPresetId } from '../types/config';
 
 const BOARD_STYLE_ID = 'betterchess-board-style';
 
+export function buildCheckerboardSvgDataUri(lightSquare: string, darkSquare: string): string {
+  const rects: string[] = [];
+  for (let r = 0; r < 8; r += 1) {
+    for (let f = 0; f < 8; f += 1) {
+      const fill = (r + f) % 2 === 0 ? lightSquare : darkSquare;
+      rects.push(`<rect x="${f}" y="${r}" width="1" height="1" fill="${fill}"/>`);
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges">${rects.join('')}</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export interface BoardPresetPalette {
   id: BoardPresetId;
   name: string;
@@ -135,19 +147,17 @@ export class BoardEngine {
           --theme-board-style-image: none !important;
           background-image: url("${textureUrl}") !important;
           background-size: cover !important;
+          background-repeat: no-repeat !important;
           background-position: center !important;
         }
       `
       : `
         wc-chess-board, chess-board, wc-chess-board .board, chess-board .board {
           --theme-board-style-image: none !important;
-          background-image: conic-gradient(
-            ${board.darkSquare} 90deg,
-            ${board.lightSquare} 90deg 180deg,
-            ${board.darkSquare} 180deg 270deg,
-            ${board.lightSquare} 270deg
-          ) !important;
-          background-size: 25% 25% !important;
+          background-image: url("${buildCheckerboardSvgDataUri(board.lightSquare, board.darkSquare)}") !important;
+          background-size: 100% 100% !important;
+          background-repeat: no-repeat !important;
+          background-position: 0 0 !important;
         }
       `;
 

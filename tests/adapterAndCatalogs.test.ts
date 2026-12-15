@@ -4,12 +4,13 @@ import {
   ChessComAdapter,
   findAllBotsAnchor,
   isPlayComputerPath,
+  measureChessComStage,
   toggleNativeBotSiblings,
 } from '../src/adapters/chessComAdapter';
 import { FAMOUS_PLAYERS } from '../src/bots/famousPlayers';
 import { groupLegacyBotsByPack, LEGACY_BOTS } from '../src/bots/legacyBots';
 import { AnimationsEngine } from '../src/customization/animationsEngine';
-import { BoardEngine } from '../src/customization/boardEngine';
+import { BoardEngine, buildCheckerboardSvgDataUri } from '../src/customization/boardEngine';
 import { getPieceSvgDataUri } from '../src/customization/pieceSvgFactory';
 import { DEFAULT_CONFIG } from '../src/storage/chromeStorage';
 
@@ -104,13 +105,32 @@ describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
     engine.remove(document);
   });
 
-  it('BoardEngine overrides wc-chess-board background directly', async () => {
+  it('BoardEngine overrides wc-chess-board background directly with 8x8 SVG', async () => {
     const boardEngine = new BoardEngine();
     await boardEngine.apply(DEFAULT_CONFIG.board, true, document);
     const styleEl = document.getElementById('betterchess-board-style');
     expect(styleEl?.textContent).toContain('wc-chess-board, chess-board');
     expect(styleEl?.textContent).toContain('--theme-board-style-image: none !important');
+    expect(styleEl?.textContent).toContain('data:image/svg+xml;utf8,');
+    expect(styleEl?.textContent).toContain('background-size: 100% 100% !important');
+    expect(styleEl?.textContent).toContain('background-repeat: no-repeat !important');
     boardEngine.remove(document);
+  });
+
+  it('buildCheckerboardSvgDataUri renders all 64 squares inside an 8x8 SVG', () => {
+    const uri = buildCheckerboardSvgDataUri('#e0e7ff', '#4c1d95');
+    const decoded = decodeURIComponent(uri.replace('data:image/svg+xml;utf8,', ''));
+    const rectCount = (decoded.match(/<rect\s/g) ?? []).length;
+    expect(rectCount).toBe(64);
+  });
+
+  it('measureChessComStage returns null when board is missing or too small', () => {
+    const adapter = new ChessComAdapter();
+    expect(measureChessComStage(adapter, document, window)).toBeNull();
+    const tiny = document.createElement('wc-chess-board');
+    document.body.appendChild(tiny);
+    expect(measureChessComStage(adapter, document, window)).toBeNull();
+    tiny.remove();
   });
 
   it('generates 6 visually distinct pixel piece SVGs for Black', () => {

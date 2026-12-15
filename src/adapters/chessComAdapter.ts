@@ -193,3 +193,79 @@ export class ChessComAdapter {
     }
   }
 }
+
+export interface ChessComStageRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  boardPx: number;
+  gap: number;
+  elementsToHide: HTMLElement[];
+}
+
+export function measureChessComStage(
+  adapter: ChessComAdapter,
+  doc: Document = document,
+  win: Window = window,
+): ChessComStageRect | null {
+  const boardEl = adapter.findBoardElement(doc);
+  if (!boardEl) return null;
+
+  const boardRect = boardEl.getBoundingClientRect();
+  if (boardRect.width < 260 || boardRect.height < 260) return null;
+
+  const inlineSidebar = doc
+    .getElementById('betterchess-inline-bots-host')
+    ?.closest<HTMLElement>('aside, section, [class*="sidebar"]');
+  const sidebarEl =
+    doc.querySelector<HTMLElement>(
+      '.board-layout-sidebar, #board-layout-sidebar, [class*="board-layout-sidebar"]',
+    ) ??
+    inlineSidebar ??
+    null;
+
+  const rawSidebarRect = sidebarEl?.getBoundingClientRect() ?? null;
+  const sidebarRect =
+    rawSidebarRect &&
+    rawSidebarRect.width >= 200 &&
+    rawSidebarRect.left >= boardRect.right - 20
+      ? rawSidebarRect
+      : null;
+
+  const topBar = doc.querySelector<HTMLElement>('.board-layout-player-top');
+  const bottomBar = doc.querySelector<HTMLElement>('.board-layout-player-bottom');
+
+  const topOffset = 46;
+  const bottomOffset = 48;
+
+  const left = Math.max(0, Math.floor(boardRect.left));
+  const top = Math.max(4, Math.floor(boardRect.top) - topOffset);
+  const right = sidebarRect
+    ? Math.min(win.innerWidth - 6, Math.ceil(sidebarRect.right))
+    : Math.min(win.innerWidth - 6, Math.ceil(boardRect.right) + 380);
+  const bottom = Math.min(
+    win.innerHeight - 6,
+    Math.max(
+      Math.ceil(boardRect.bottom) + bottomOffset,
+      sidebarRect ? Math.ceil(sidebarRect.bottom) : 0,
+    ),
+  );
+
+  const boardPx = Math.round(boardRect.width);
+  const gap = sidebarRect ? Math.max(16, Math.round(sidebarRect.left - boardRect.right)) : 20;
+
+  const elementsToHide = Array.from(
+    new Set([boardEl, topBar, bottomBar, sidebarEl].filter((el): el is HTMLElement => Boolean(el))),
+  );
+
+  return {
+    left,
+    top,
+    width: Math.max(320, right - left),
+    height: Math.max(320, bottom - top),
+    boardPx,
+    gap,
+    elementsToHide,
+  };
+}

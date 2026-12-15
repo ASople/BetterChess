@@ -5,8 +5,10 @@ import {
   ChessComAdapter,
   findAllBotsAnchor,
   isPlayComputerPath,
+  measureChessComStage,
   toggleNativeBotSiblings,
   type AdapterHealth,
+  type ChessComStageRect,
 } from '../adapters/chessComAdapter';
 import { DEFAULT_CUSTOM_BOTS } from '../bots/botPresets';
 import { BetterChessPanel } from '../components/BetterChessPanel';
@@ -54,6 +56,7 @@ const ContentOverlayApp: React.FC<{
     famousId?: string;
     legacyId?: string;
   } | null>(null);
+  const [stageRect, setStageRect] = useState<ChessComStageRect | null>(null);
   const inlineRootRef = useRef<Root | null>(null);
 
   const openArena = (params?: { botId?: string; famousId?: string; legacyId?: string }) => {
@@ -218,8 +221,60 @@ const ContentOverlayApp: React.FC<{
   useEffect(() => {
     if (!onComputerPage || !config.settings.enabled) {
       setEmbeddedMatch(null);
+      setStageRect(null);
     }
   }, [onComputerPage, config.settings.enabled]);
+
+  // Measure Chess.com board + sidebar stage and temporarily hide native board/sidebar during docked match
+  useEffect(() => {
+    if (!embeddedMatch || !onComputerPage || !config.settings.enabled) {
+      setStageRect(null);
+      return;
+    }
+
+    const hiddenPrev = new Map<HTMLElement, string>();
+
+    const updateStage = () => {
+      const next = measureChessComStage(adapter, document, window);
+      setStageRect(next);
+      const nextSet = new Set(next?.elementsToHide ?? []);
+
+      // Restore elements no longer in hide set
+      for (const [el, prevVis] of Array.from(hiddenPrev.entries())) {
+        if (!nextSet.has(el)) {
+          el.style.visibility = prevVis;
+          hiddenPrev.delete(el);
+        }
+      }
+
+      // Hide current stage elements cleanly (keeping layout geometry intact)
+      for (const el of nextSet) {
+        if (!hiddenPrev.has(el)) {
+          hiddenPrev.set(el, el.style.visibility);
+        }
+        el.style.visibility = 'hidden';
+      }
+    };
+
+    updateStage();
+    window.addEventListener('resize', updateStage);
+
+    const boardEl = adapter.findBoardElement(document);
+    let resizeObs: ResizeObserver | null = null;
+    if (boardEl && typeof ResizeObserver !== 'undefined') {
+      resizeObs = new ResizeObserver(updateStage);
+      resizeObs.observe(boardEl);
+    }
+
+    return () => {
+      window.removeEventListener('resize', updateStage);
+      resizeObs?.disconnect();
+      for (const [el, prevVis] of hiddenPrev.entries()) {
+        el.style.visibility = prevVis;
+      }
+      hiddenPrev.clear();
+    };
+  }, [embeddedMatch, onComputerPage, config.settings.enabled, adapter]);
 
   useEffect(() => {
     if (!embeddedMatch) return;
@@ -229,12 +284,13 @@ const ContentOverlayApp: React.FC<{
         : '';
 
     const onMessage = (event: MessageEvent) => {
-      if (
-        extOrigin &&
-        event.origin === extOrigin &&
-        event.data?.type === 'BETTERCHESS_CLOSE_EMBEDDED_ARENA'
-      ) {
+      if (!extOrigin || event.origin !== extOrigin) return;
+      if (event.data?.type === 'BETTERCHESS_CLOSE_EMBEDDED_ARENA') {
         setEmbeddedMatch(null);
+      } else if (event.data?.type === 'BETTERCHESS_OPEN_FULL_TAB') {
+        const params = embeddedMatch;
+        setEmbeddedMatch(null);
+        openArena(params);
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -256,11 +312,16 @@ const ContentOverlayApp: React.FC<{
       return '';
     }
     const query = new URLSearchParams({ embedded: '1' });
+    if (stageRect) {
+      query.set('docked', '1');
+      query.set('boardPx', String(stageRect.boardPx));
+      query.set('gap', String(stageRect.gap));
+    }
     if (embeddedMatch.botId) query.set('botId', embeddedMatch.botId);
     if (embeddedMatch.famousId) query.set('famousId', embeddedMatch.famousId);
     if (embeddedMatch.legacyId) query.set('legacyId', embeddedMatch.legacyId);
     return chrome.runtime.getURL(`arena.html?${query.toString()}`);
-  }, [embeddedMatch]);
+  }, [embeddedMatch, stageRect]);
 
   const allThemes = useMemo(() => [...DEFAULT_THEMES, ...customThemes], [customThemes]);
 
@@ -331,115 +392,136 @@ const ContentOverlayApp: React.FC<{
         />
       )}
 
-      {embeddedMatch && embeddedIframeUrl && onComputerPage && config.settings.enabled && (
-        <div
-          onClick={() => setEmbeddedMatch(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 2147483642,
-            background: 'rgba(10, 11, 16, 0.62)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
+      {embeddedMatch &&
+        embeddedIframeUrl &&
+        onComputerPage &&
+        config.settings.enabled &&
+        (stageRect ? (
+          <iframe
+            src={embeddedIframeUrl}
+            title="BetterChess Docked Training Board"
             style={{
-              width: 'min(1000px, calc(100vw - 32px))',
-              height: 'min(690px, calc(100vh - 32px))',
-              borderRadius: 14,
-              overflow: 'hidden',
-              background: '#262421',
-              border: '1px solid rgba(129, 182, 76, 0.45)',
-              boxShadow: '0 24px 70px rgba(0, 0, 0, 0.72)',
+              position: 'fixed',
+              left: stageRect.left,
+              top: stageRect.top,
+              width: stageRect.width,
+              height: stageRect.height,
+              zIndex: 2147483641,
+              border: 'none',
+              background: 'transparent',
+            }}
+            allow="clipboard-write"
+          />
+        ) : (
+          <div
+            onClick={() => setEmbeddedMatch(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 2147483642,
+              background: 'rgba(10, 11, 16, 0.45)',
+              backdropFilter: 'blur(4px)',
               display: 'flex',
-              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 16,
             }}
           >
             <div
+              onClick={(e) => e.stopPropagation()}
               style={{
-                height: 40,
-                background: '#1f1d1b',
-                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                padding: '0 12px',
+                width: 'min(1000px, calc(100vw - 32px))',
+                height: 'min(690px, calc(100vh - 32px))',
+                borderRadius: 14,
+                overflow: 'hidden',
+                background: 'rgba(24, 26, 34, 0.88)',
+                backdropFilter: 'blur(10px)',
+                border: '1px solid rgba(129, 182, 76, 0.45)',
+                boxShadow: '0 24px 70px rgba(0, 0, 0, 0.6)',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                flexShrink: 0,
-                fontFamily: 'Inter, system-ui, sans-serif',
+                flexDirection: 'column',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: '#f8fafc' }}>
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: '#81b64c',
-                    boxShadow: '0 0 8px #81b64c',
-                  }}
-                />
-                <span>BetterChess On-Page Arena · Local Stockfish (Offline Training)</span>
+              <div
+                style={{
+                  height: 40,
+                  background: 'rgba(18, 20, 26, 0.82)',
+                  borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                  padding: '0 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexShrink: 0,
+                  fontFamily: 'Inter, system-ui, sans-serif',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: '#f8fafc' }}>
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: '#81b64c',
+                      boxShadow: '0 0 8px #81b64c',
+                    }}
+                  />
+                  <span>BetterChess On-Page Arena · Local Stockfish (Offline Training)</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const params = embeddedMatch;
+                      setEmbeddedMatch(null);
+                      openArena(params);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '5px 9px',
+                      borderRadius: 6,
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      background: 'rgba(48, 46, 43, 0.72)',
+                      color: '#e7e5e4',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ExternalLink size={12} /> Open Full Tab
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEmbeddedMatch(null)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '5px 10px',
+                      borderRadius: 6,
+                      border: 'none',
+                      background: '#81b64c',
+                      color: '#ffffff',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ArrowLeft size={12} /> Back to Bots
+                  </button>
+                </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const params = embeddedMatch;
-                    setEmbeddedMatch(null);
-                    openArena(params);
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    padding: '5px 9px',
-                    borderRadius: 6,
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
-                    background: '#302e2b',
-                    color: '#e7e5e4',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <ExternalLink size={12} /> Open Full Tab
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEmbeddedMatch(null)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    padding: '5px 10px',
-                    borderRadius: 6,
-                    border: 'none',
-                    background: '#81b64c',
-                    color: '#ffffff',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <ArrowLeft size={12} /> Back to Bots
-                </button>
-              </div>
+              <iframe
+                src={embeddedIframeUrl}
+                title="BetterChess On-Page Training Arena"
+                style={{ flex: 1, width: '100%', border: 'none', background: 'transparent' }}
+                allow="clipboard-write"
+              />
             </div>
-            <iframe
-              src={embeddedIframeUrl}
-              title="BetterChess On-Page Training Arena"
-              style={{ flex: 1, width: '100%', border: 'none', background: '#262421' }}
-              allow="clipboard-write"
-            />
           </div>
-        </div>
-      )}
+        ))}
 
       {!open && (
         <button
