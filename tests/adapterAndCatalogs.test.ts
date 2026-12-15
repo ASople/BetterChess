@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ChessComAdapter, isPlayComputerPath } from '../src/adapters/chessComAdapter';
+import {
+  ChessComAdapter,
+  findAllBotsAnchor,
+  isPlayComputerPath,
+  toggleNativeBotSiblings,
+} from '../src/adapters/chessComAdapter';
 import { FAMOUS_PLAYERS } from '../src/bots/famousPlayers';
-import { LEGACY_BOTS } from '../src/bots/legacyBots';
+import { groupLegacyBotsByPack, LEGACY_BOTS } from '../src/bots/legacyBots';
 import { AnimationsEngine } from '../src/customization/animationsEngine';
 import { BoardEngine } from '../src/customization/boardEngine';
 import { getPieceSvgDataUri } from '../src/customization/pieceSvgFactory';
@@ -37,6 +42,42 @@ describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
     expect(isPlayComputerPath('/play/computer')).toBe(true);
     expect(isPlayComputerPath('/play/computer/Martin')).toBe(true);
     expect(isPlayComputerPath('/play/online')).toBe(false);
+  });
+
+  it('finds Russian and English All Bots headings and toggles siblings safely', () => {
+    document.body.innerHTML = `
+      <div id="bot-sidebar">
+        <div id="heading"><span>Все боты</span></div>
+        <div id="group-1">Новичок в шахматах 5 ботов</div>
+        <div id="group-2">Начинающий 15 ботов</div>
+        <div id="footer-options">Опции</div>
+      </div>
+    `;
+    const anchor = findAllBotsAnchor(document);
+    expect(anchor?.id).toBe('heading');
+
+    const host = document.createElement('div');
+    host.id = 'betterchess-inline-bots-host';
+    anchor!.insertAdjacentElement('afterend', host);
+
+    toggleNativeBotSiblings(host, true);
+    expect(document.getElementById('group-1')?.style.display).toBe('none');
+    expect(document.getElementById('group-2')?.style.display).toBe('none');
+    expect(document.getElementById('footer-options')?.style.display).not.toBe('none');
+
+    toggleNativeBotSiblings(host, false);
+    expect(document.getElementById('group-1')?.style.display).toBe('');
+    document.body.innerHTML = '';
+  });
+
+  it('groups 2023 bots into Cat Bots pack with Mittens multi-line dialogue', () => {
+    const bots2023 = LEGACY_BOTS.filter((b) => b.year === 2023);
+    const packs = groupLegacyBotsByPack(bots2023);
+    const catPack = packs.find((p) => p.packName === 'Cat Bots');
+    expect(catPack).toBeDefined();
+    const mittens = catPack?.bots.find((b) => b.name === 'Mittens');
+    expect(mittens).toBeDefined();
+    expect(mittens?.recreationBot.chatLines.quietMoves?.length).toBeGreaterThanOrEqual(4);
   });
 
   it('includes all 5 Famous Players with Bobby Fischer using Fischer Style', () => {

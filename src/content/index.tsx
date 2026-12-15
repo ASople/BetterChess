@@ -1,10 +1,17 @@
 import { Crown } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChessComAdapter, isPlayComputerPath, type AdapterHealth } from '../adapters/chessComAdapter';
+import {
+  ChessComAdapter,
+  findAllBotsAnchor,
+  isPlayComputerPath,
+  toggleNativeBotSiblings,
+  type AdapterHealth,
+} from '../adapters/chessComAdapter';
 import { DEFAULT_CUSTOM_BOTS } from '../bots/botPresets';
 import { BetterChessPanel } from '../components/BetterChessPanel';
 import { ComputerPageShelf } from '../components/ComputerPageShelf';
+import { InlineBotTabs } from '../components/InlineBotTabs';
 import { StyleManager } from '../customization/styleManager';
 import {
   DEFAULT_CONFIG,
@@ -25,6 +32,7 @@ import type { BetterChessConfig } from '../types/config';
 import type { BetterChessTheme } from '../types/themes';
 
 const HOST_ID = 'betterchess-shadow-host';
+const INLINE_BOTS_HOST_ID = 'betterchess-inline-bots-host';
 
 const ContentOverlayApp: React.FC<{
   adapter: ChessComAdapter;
@@ -40,6 +48,56 @@ const ContentOverlayApp: React.FC<{
   const [onComputerPage, setOnComputerPage] = useState(() =>
     isPlayComputerPath(window.location.pathname),
   );
+  const [inlineMounted, setInlineMounted] = useState(false);
+
+  const openArena = (params?: { botId?: string; famousId?: string; legacyId?: string }) => {
+    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: 'OPEN_ARENA', ...params });
+    }
+  };
+
+  const syncInlineTabs = (enabled: boolean, botsList: CustomBot[]) => {
+    const existing = document.getElementById(INLINE_BOTS_HOST_ID);
+    const shouldShow = enabled && isPlayComputerPath(window.location.pathname);
+
+    if (!shouldShow) {
+      if (existing) {
+        toggleNativeBotSiblings(existing, false);
+        existing.remove();
+      }
+      setInlineMounted(false);
+      return;
+    }
+
+    if (existing) {
+      setInlineMounted(true);
+      return;
+    }
+
+    const anchor = findAllBotsAnchor(document);
+    if (!anchor || !anchor.parentElement) {
+      setInlineMounted(false);
+      return;
+    }
+
+    const host = document.createElement('div');
+    host.id = INLINE_BOTS_HOST_ID;
+    anchor.insertAdjacentElement('afterend', host);
+
+    const shadow = host.attachShadow({ mode: 'open' });
+    const mount = document.createElement('div');
+    shadow.appendChild(mount);
+
+    createRoot(mount).render(
+      <InlineBotTabs
+        customBots={botsList}
+        onModeChange={(archiveActive) => toggleNativeBotSiblings(host, archiveActive)}
+        onPlayLegacy={(bot) => openArena({ legacyId: bot.id })}
+        onPlayCustom={(bot) => openArena({ botId: bot.id })}
+      />,
+    );
+    setInlineMounted(true);
+  };
 
   const applyEffectiveConfig = (cfg: BetterChessConfig, preview: BetterChessTheme | null) => {
     const effective: BetterChessConfig = preview
@@ -76,7 +134,12 @@ const ContentOverlayApp: React.FC<{
     adapter.startObserving(() => {
       setHealth(adapter.inspectHealth());
       setOnComputerPage(isPlayComputerPath(window.location.pathname));
-      loadConfig().then((latest) => applyEffectiveConfig(latest, null));
+      loadConfig().then((latest) => {
+        applyEffectiveConfig(latest, null);
+        loadCustomBots(DEFAULT_CUSTOM_BOTS).then((bots) =>
+          syncInlineTabs(latest.settings.enabled, bots),
+        );
+      });
     });
 
     const onRuntimeMsg = (
@@ -108,8 +171,9 @@ const ContentOverlayApp: React.FC<{
 
   useEffect(() => {
     applyEffectiveConfig(config, previewTheme);
+    syncInlineTabs(config.settings.enabled, customBots);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, previewTheme]);
+  }, [config, previewTheme, customBots, onComputerPage]);
 
   const allThemes = useMemo(() => [...DEFAULT_THEMES, ...customThemes], [customThemes]);
 
@@ -169,15 +233,9 @@ const ContentOverlayApp: React.FC<{
     saveCustomBots(next);
   };
 
-  const openArena = (params?: { botId?: string; famousId?: string; legacyId?: string }) => {
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-      chrome.runtime.sendMessage({ type: 'OPEN_ARENA', ...params });
-    }
-  };
-
   return (
     <>
-      {onComputerPage && config.settings.enabled && !open && (
+      {onComputerPage && config.settings.enabled && !open && !inlineMounted && (
         <ComputerPageShelf
           customBots={customBots}
           onPlayLegacy={(bot) => openArena({ legacyId: bot.id })}

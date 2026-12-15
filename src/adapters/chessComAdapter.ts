@@ -9,6 +9,61 @@ export function isPlayComputerPath(pathname: string): boolean {
   return pathname.toLowerCase().startsWith('/play/computer');
 }
 
+const ALL_BOTS_REGEX = /^(все боты|all bots)$/i;
+const FOOTER_OPTIONS_REGEX = /(^|\s)(опции|options|выбрать|choose|play)(\s|$)/i;
+
+export function findAllBotsAnchor(doc: Document = document): HTMLElement | null {
+  const candidates = doc.querySelectorAll<HTMLElement>('h1, h2, h3, h4, div, span, p');
+  for (const el of Array.from(candidates)) {
+    if (el.closest('#betterchess-shadow-host, #betterchess-inline-bots-host')) {
+      continue;
+    }
+    const text = (el.textContent ?? '').trim();
+    if (!text || text.length > 28 || !ALL_BOTS_REGEX.test(text)) {
+      continue;
+    }
+    // Prefer the header row/container if parent has the exact same short heading text
+    const parent = el.parentElement;
+    if (parent && (parent.textContent ?? '').trim() === text && parent.children.length <= 2) {
+      return parent;
+    }
+    return el;
+  }
+  return null;
+}
+
+export function toggleNativeBotSiblings(hostEl: HTMLElement, hide: boolean): void {
+  const parent = hostEl.parentElement;
+  if (!parent) return;
+
+  if (!hide) {
+    const hiddenEls = parent.querySelectorAll<HTMLElement>('[data-bc-native-hidden="1"]');
+    for (const el of Array.from(hiddenEls)) {
+      el.style.display = el.dataset.bcPrevDisplay ?? '';
+      delete el.dataset.bcPrevDisplay;
+      delete el.dataset.bcNativeHidden;
+    }
+    return;
+  }
+
+  let sibling = hostEl.nextElementSibling as HTMLElement | null;
+  while (sibling) {
+    const text = (sibling.textContent ?? '').trim();
+    const isFooterBar =
+      sibling.tagName.toLowerCase() === 'footer' ||
+      (text.length < 120 && FOOTER_OPTIONS_REGEX.test(text) && !/\d+\s*(ботов|bots)/i.test(text));
+
+    if (!isFooterBar && sibling.id !== 'betterchess-inline-bots-host') {
+      if (sibling.dataset.bcNativeHidden !== '1') {
+        sibling.dataset.bcPrevDisplay = sibling.style.display;
+        sibling.dataset.bcNativeHidden = '1';
+      }
+      sibling.style.display = 'none';
+    }
+    sibling = sibling.nextElementSibling as HTMLElement | null;
+  }
+}
+
 export const CHESS_COM_SELECTORS = {
   boardContainers: [
     'wc-chess-board',

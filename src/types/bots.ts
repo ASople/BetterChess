@@ -17,6 +17,7 @@ export interface BotChatLines {
   onWin: string;
   onLoss: string;
   onDraw: string;
+  quietMoves?: string[];
 }
 
 export interface CustomBot {
@@ -40,6 +41,7 @@ export interface LegacyBot {
   id: string;
   name: string;
   year: number;
+  packName: string;
   category: 'Classic' | 'Event' | 'Creator' | 'Holiday';
   avatar: string;
   description: string;

@@ -37,6 +37,10 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
   const thinkingRef = useRef(false);
   const [engineLabel, setEngineLabel] = useState('Stockfish WASM');
   const [chatMessage, setChatMessage] = useState(bot.chatLines.onStart);
+  const [chatLog, setChatLog] = useState<{ id: string; text: string; moveNum: number }[]>([
+    { id: 'start', text: bot.chatLines.onStart, moveNum: 0 },
+  ]);
+  const quietIndexRef = useRef(0);
   const [pendingPromo, setPendingPromo] = useState<{ from: Square; to: Square } | null>(null);
   const [pgnCopied, setPgnCopied] = useState(false);
   const [customPieces, setCustomPieces] = useState<Partial<Record<PieceCode, string>>>({});
@@ -73,9 +77,15 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
     };
   }, [config.pieces]);
 
+  const pushBotChat = (text: string, moveNum: number) => {
+    setChatMessage(text);
+    setChatLog((prev) => [{ id: `${Date.now()}-${Math.random()}`, text, moveNum }, ...prev].slice(0, 8));
+  };
+
   const startNewGame = (targetBot: CustomBot = bot) => {
     chessRef.current = new Chess();
     matchSavedRef.current = false;
+    quietIndexRef.current = 0;
     const nextPlayerColor: 'w' | 'b' =
       targetBot.colorChoice === 'white'
         ? 'b'
@@ -91,6 +101,7 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
     setLastMove(null);
     setPendingPromo(null);
     setChatMessage(targetBot.chatLines.onStart);
+    setChatLog([{ id: `start-${Date.now()}`, text: targetBot.chatLines.onStart, moveNum: 0 }]);
   };
 
   useEffect(() => {
@@ -122,9 +133,9 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
           ? 'win'
           : 'loss';
 
-    if (result === 'win') setChatMessage(bot.chatLines.onLoss);
-    else if (result === 'loss') setChatMessage(bot.chatLines.onWin);
-    else setChatMessage(bot.chatLines.onDraw);
+    if (result === 'win') pushBotChat(bot.chatLines.onLoss, chessRef.current.history().length);
+    else if (result === 'loss') pushBotChat(bot.chatLines.onWin, chessRef.current.history().length);
+    else pushBotChat(bot.chatLines.onDraw, chessRef.current.history().length);
 
     onRecordMatch({
       id: `match-${Date.now()}`,
@@ -170,10 +181,16 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
       setFen(chess.fen());
       setLastMove({ from, to });
 
+      const moveNum = chess.history().length;
       if (chess.inCheck()) {
-        setChatMessage(bot.chatLines.onCheck);
+        pushBotChat(bot.chatLines.onCheck, moveNum);
       } else if (moveObj.captured) {
-        setChatMessage(bot.chatLines.onCapture);
+        pushBotChat(bot.chatLines.onCapture, moveNum);
+      } else if (bot.chatLines.quietMoves && bot.chatLines.quietMoves.length > 0 && moveNum % 2 === 0) {
+        const lines = bot.chatLines.quietMoves;
+        const line = lines[quietIndexRef.current % lines.length];
+        quietIndexRef.current += 1;
+        pushBotChat(line, moveNum);
       }
     };
 
@@ -431,6 +448,26 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             <MessageSquare size={14} color="var(--bc-purple)" />
             <span>{chatMessage}</span>
           </div>
+
+          {chatLog.length > 1 && (
+            <div
+              style={{
+                marginTop: 6,
+                maxHeight: 68,
+                overflowY: 'auto',
+                fontSize: 11,
+                color: 'var(--bc-text-muted)',
+                paddingLeft: 4,
+              }}
+            >
+              {chatLog.slice(1).map((entry) => (
+                <div key={entry.id} style={{ marginBottom: 2 }}>
+                  <span>#{entry.moveNum}: </span>
+                  <span>{entry.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="bc-card">
