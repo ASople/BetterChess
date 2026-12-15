@@ -462,7 +462,9 @@ const ContentOverlayApp: React.FC<{
               height: stageRect.height,
               zIndex: 2147483641,
               border: 'none',
+              colorScheme: 'dark',
               background: 'transparent',
+              backgroundColor: 'transparent',
             }}
             allow="clipboard-write"
           />
@@ -570,7 +572,14 @@ const ContentOverlayApp: React.FC<{
               <iframe
                 src={embeddedIframeUrl}
                 title="BetterChess On-Page Training Arena"
-                style={{ flex: 1, width: '100%', border: 'none', background: 'transparent' }}
+                style={{
+                  flex: 1,
+                  width: '100%',
+                  border: 'none',
+                  colorScheme: 'dark',
+                  background: 'transparent',
+                  backgroundColor: 'transparent',
+                }}
                 allow="clipboard-write"
               />
             </div>

@@ -366,4 +366,12 @@ const ArenaApp: React.FC = () => {
   );
 };
 
+if (new URLSearchParams(window.location.search).get('docked') === '1') {
+  document.documentElement.classList.add('bc-docked');
+  document.documentElement.style.colorScheme = 'dark';
+  document.documentElement.style.background = 'transparent';
+  document.body.style.background = 'transparent';
+  document.body.style.margin = '0';
+}
+
 createRoot(document.getElementById('root')!).render(<ArenaApp />);

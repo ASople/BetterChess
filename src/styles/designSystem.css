@@ -1,5 +1,6 @@
 :root,
 :host {
+  color-scheme: dark;
   --bc-bg: #0a0b10;
   --bc-surface: #12141f;
   --bc-surface-2: #191c2b;
@@ -496,4 +497,13 @@
 .bc-nav::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.25);
   border-radius: 999px;
+}
+
+html.bc-docked,
+html.bc-docked body,
+html.bc-docked #root {
+  background: transparent !important;
+  background-color: transparent !important;
+  margin: 0 !important;
+  color-scheme: dark !important;
 }

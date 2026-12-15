@@ -8,6 +8,12 @@ import { selectBotMove } from '../engine/styleSelector';
 import { getMediaObjectUrl } from '../storage/mediaDb';
 import type { CustomBot, MatchRecord } from '../types/bots';
 import type { BetterChessConfig, PieceCode } from '../types/config';
+import {
+  buildArrowGeometry,
+  toggleArrowMark,
+  toggleSquareMark,
+  type BoardArrow,
+} from '../utils/boardMarkings';
 
 interface TrainingBoardProps {
   bot: CustomBot;
@@ -37,6 +43,10 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
 }) => {
   const chessRef = useRef(new Chess());
   const dragFromRef = useRef<Square | null>(null);
+  const rightDragStartRef = useRef<Square | null>(null);
+  const [markedSquares, setMarkedSquares] = useState<Square[]>([]);
+  const [arrows, setArrows] = useState<BoardArrow[]>([]);
+  const [previewArrow, setPreviewArrow] = useState<BoardArrow | null>(null);
   const engineRef = useRef<StockfishWasmEngine | null>(null);
   const fallbackRef = useRef(new FallbackMinimaxEngine());
 
@@ -113,6 +123,9 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
     setLegalTargets([]);
     setLastMove(null);
     setPendingPromo(null);
+    setMarkedSquares([]);
+    setArrows([]);
+    setPreviewArrow(null);
     setChatMessage(targetBot.chatLines.onStart);
     setChatLog([{ id: `start-${Date.now()}`, text: targetBot.chatLines.onStart, moveNum: 0 }]);
   };
@@ -231,6 +244,9 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
       setLegalTargets([]);
       setLastMove({ from, to });
       setPendingPromo(null);
+      setMarkedSquares([]);
+      setArrows([]);
+      setPreviewArrow(null);
       if (move.captured && Math.random() < 0.35) {
         setChatMessage(bot.chatLines.onBlunder);
       }
@@ -241,6 +257,9 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
   };
 
   const handleSquareClick = (sq: Square) => {
+    setMarkedSquares([]);
+    setArrows([]);
+    setPreviewArrow(null);
     const chess = chessRef.current;
     if (gameState.over || chess.turn() !== playerColor || botThinking) return;
 
@@ -450,6 +469,11 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
         </div>
 
         <div
+          onContextMenu={(e) => e.preventDefault()}
+          onMouseLeave={() => {
+            rightDragStartRef.current = null;
+            setPreviewArrow(null);
+          }}
           style={{
             position: 'relative',
             width: '100%',
@@ -492,6 +516,7 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                     : config.board.lightSquare;
 
               const coordColor = isDark ? config.board.lightSquare : config.board.darkSquare;
+              const isRightMarked = markedSquares.includes(sq);
               const canDrag = Boolean(
                 piece && piece.color === playerColor && !gameState.over && !botThinking,
               );
@@ -501,6 +526,34 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                   key={sq}
                   type="button"
                   onClick={() => handleSquareClick(sq)}
+                  onMouseDown={(e) => {
+                    if (e.button === 2) {
+                      e.preventDefault();
+                      rightDragStartRef.current = sq;
+                      setPreviewArrow(null);
+                    }
+                  }}
+                  onMouseEnter={() => {
+                    if (rightDragStartRef.current) {
+                      setPreviewArrow(
+                        rightDragStartRef.current !== sq
+                          ? { from: rightDragStartRef.current, to: sq }
+                          : null,
+                      );
+                    }
+                  }}
+                  onMouseUp={(e) => {
+                    if (e.button === 2 && rightDragStartRef.current) {
+                      const from = rightDragStartRef.current;
+                      rightDragStartRef.current = null;
+                      setPreviewArrow(null);
+                      if (from === sq) {
+                        setMarkedSquares((prev) => toggleSquareMark(prev, sq));
+                      } else {
+                        setArrows((prev) => toggleArrowMark(prev, from, sq));
+                      }
+                    }
+                  }}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -518,6 +571,16 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                     cursor: canDrag ? 'grab' : 'pointer',
                   }}
                 >
+                  {isRightMarked && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: 'rgba(235, 97, 80, 0.72)',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  )}
                   {fIdx === 0 && (
                     <span
                       style={{
@@ -603,6 +666,53 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
                 </button>
               );
             }),
+          )}
+
+          {(arrows.length > 0 || previewArrow) && (
+            <svg
+              viewBox="0 0 800 800"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                pointerEvents: 'none',
+                zIndex: 3,
+              }}
+            >
+              {arrows.map((arrow) => {
+                const geom = buildArrowGeometry(arrow.from, arrow.to, flipped);
+                return (
+                  <g key={`${arrow.from}-${arrow.to}`} opacity={0.82}>
+                    <path
+                      d={geom.shaftPath}
+                      fill="none"
+                      stroke="#ffaa00"
+                      strokeWidth="22"
+                      strokeLinecap="butt"
+                      strokeLinejoin="round"
+                    />
+                    <polygon points={geom.headPoints} fill="#ffaa00" />
+                  </g>
+                );
+              })}
+              {previewArrow && (() => {
+                const geom = buildArrowGeometry(previewArrow.from, previewArrow.to, flipped);
+                return (
+                  <g opacity={0.52}>
+                    <path
+                      d={geom.shaftPath}
+                      fill="none"
+                      stroke="#ffaa00"
+                      strokeWidth="22"
+                      strokeLinecap="butt"
+                      strokeLinejoin="round"
+                    />
+                    <polygon points={geom.headPoints} fill="#ffaa00" />
+                  </g>
+                );
+              })()}
+            </svg>
           )}
 
           {pendingPromo && (
