@@ -6,6 +6,7 @@ const CONFIG_KEY = 'betterchess_config_v1';
 const CUSTOM_BOTS_KEY = 'betterchess_custom_bots_v1';
 const CUSTOM_THEMES_KEY = 'betterchess_custom_themes_v1';
 const MATCH_HISTORY_KEY = 'betterchess_match_history_v1';
+const LEGACY_AVATARS_KEY = 'betterchess_legacy_avatars_v1';
 
 export const DEFAULT_CONFIG: BetterChessConfig = {
   version: '1.0.0',
@@ -56,6 +57,13 @@ export const DEFAULT_CONFIG: BetterChessConfig = {
     pieceHighlight: true,
     particles: true,
     speed: 1.0,
+  },
+  sounds: {
+    enabled: true,
+    pack: 'classic-wood',
+    volume: 75,
+    customSoundDataUrls: {},
+    customSoundNames: {},
   },
   settings: {
     enabled: true,
@@ -141,6 +149,18 @@ export function mergeWithDefaultConfig(partial?: Partial<BetterChessConfig> | nu
       },
     },
     animations: { ...DEFAULT_CONFIG.animations, ...partial.animations },
+    sounds: {
+      ...DEFAULT_CONFIG.sounds,
+      ...partial.sounds,
+      customSoundDataUrls: {
+        ...DEFAULT_CONFIG.sounds.customSoundDataUrls,
+        ...(partial.sounds?.customSoundDataUrls ?? {}),
+      },
+      customSoundNames: {
+        ...DEFAULT_CONFIG.sounds.customSoundNames,
+        ...(partial.sounds?.customSoundNames ?? {}),
+      },
+    },
     settings: { ...DEFAULT_CONFIG.settings, ...partial.settings },
   };
 }
@@ -237,4 +257,52 @@ export async function appendMatchRecord(record: MatchRecord): Promise<MatchRecor
   const next = [record, ...existing].slice(0, 50);
   await writeKey(MATCH_HISTORY_KEY, next);
   return next;
+}
+
+export async function loadLegacyAvatarOverrides(): Promise<Record<string, string>> {
+  const stored = await readKey<Record<string, string> | null>(LEGACY_AVATARS_KEY, null);
+  return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+}
+
+export async function saveLegacyAvatarOverrides(
+  overrides: Record<string, string>,
+): Promise<void> {
+  await writeKey(LEGACY_AVATARS_KEY, overrides);
+}
+
+export function subscribeLegacyAvatarOverrides(
+  listener: (overrides: Record<string, string>) => void,
+): () => void {
+  const onChromeChanged = (
+    changes: Record<string, chrome.storage.StorageChange>,
+    area: string,
+  ) => {
+    if (area === 'local' && changes[LEGACY_AVATARS_KEY]) {
+      const val = changes[LEGACY_AVATARS_KEY].newValue;
+      listener(val && typeof val === 'object' && !Array.isArray(val) ? val : {});
+    }
+  };
+
+  const onLocalEvent = (event: Event) => {
+    const custom = event as CustomEvent<{ key: string; value: Record<string, string> }>;
+    if (custom.detail?.key === LEGACY_AVATARS_KEY) {
+      listener(custom.detail.value ?? {});
+    }
+  };
+
+  if (hasChromeStorage() && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener(onChromeChanged);
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('betterchess:storage', onLocalEvent);
+  }
+
+  return () => {
+    if (hasChromeStorage() && chrome.storage.onChanged) {
+      chrome.storage.onChanged.removeListener(onChromeChanged);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('betterchess:storage', onLocalEvent);
+    }
+  };
 }

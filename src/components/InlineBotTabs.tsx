@@ -1,7 +1,8 @@
-import { ChevronDown, ChevronRight, ExternalLink, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, ImagePlus, RotateCcw, Search } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { groupLegacyBotsByPack, LEGACY_BOTS } from '../bots/legacyBots';
 import type { CustomBot, LegacyBot } from '../types/bots';
+import { processLocalAvatarFile } from '../utils/avatarProcessor';
 
 type BotTabId = 'Live' | 'All' | '2024' | '2023' | '2022' | '2021' | '2020' | 'Custom';
 
@@ -9,6 +10,8 @@ const TABS: BotTabId[] = ['Live', 'All', '2024', '2023', '2022', '2021', '2020',
 
 interface InlineBotTabsProps {
   customBots: CustomBot[];
+  avatarOverrides?: Record<string, string>;
+  onChangeLegacyAvatar?: (botId: string, dataUrl: string | null) => void;
   onModeChange: (isArchiveActive: boolean) => void;
   onPlayLegacy: (bot: LegacyBot) => void;
   onPlayCustom: (bot: CustomBot) => void;
@@ -18,6 +21,8 @@ interface InlineBotTabsProps {
 
 export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
   customBots,
+  avatarOverrides,
+  onChangeLegacyAvatar,
   onModeChange,
   onPlayLegacy,
   onPlayCustom,
@@ -31,6 +36,20 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
   const [selectedCustomId, setSelectedCustomId] = useState<string>(customBots[0]?.id ?? '');
   const [hoveredBotId, setHoveredBotId] = useState<string | null>(null);
   const [playHover, setPlayHover] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+
+  const resolveAvatar = (bot: LegacyBot) => avatarOverrides?.[bot.id] ?? bot.avatar;
+
+  const handleUploadPhoto = async (botId: string, file: File | null) => {
+    if (!file || !onChangeLegacyAvatar) return;
+    setAvatarError(null);
+    try {
+      const dataUrl = await processLocalAvatarFile(file);
+      onChangeLegacyAvatar(botId, dataUrl);
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Failed to load photo.');
+    }
+  };
 
   useEffect(() => {
     onModeChange(activeTab !== 'Live');
@@ -119,7 +138,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
       : selectedLegacy
         ? {
             name: selectedLegacy.name,
-            avatar: selectedLegacy.avatar,
+            avatar: resolveAvatar(selectedLegacy),
             elo: selectedLegacy.recreationBot.displayElo,
             speech: selectedLegacy.recreationBot.chatLines.onStart,
             subtitle: `${selectedLegacy.packName} · ${selectedLegacy.year}`,
@@ -460,7 +479,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         <img
-                          src={pack.bots[0].avatar}
+                          src={resolveAvatar(pack.bots[0])}
                           alt={pack.packName}
                           style={{
                             width: 34,
@@ -525,7 +544,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                           renderTile(
                             bot.id,
                             bot.name,
-                            bot.avatar,
+                            resolveAvatar(bot),
                             bot.recreationBot.displayElo,
                             selectedLegacy?.id === bot.id,
                             () => setSelectedLegacyId(bot.id),
@@ -583,10 +602,58 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                   fontSize: 10,
                   color: '#b5b5b5',
                   textShadow: '0 1px 2px rgba(0, 0, 0, 0.7)',
+                  gap: 6,
+                  flexWrap: 'wrap',
                 }}
               >
                 <span>Local Stockfish Recreation</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {activeTab !== 'Custom' && selectedLegacy && onChangeLegacyAvatar && (
+                    <>
+                      <label
+                        style={{
+                          color: '#d4d4d4',
+                          fontSize: 10,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                        }}
+                      >
+                        <ImagePlus size={10} /> Custom Photo
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          style={{ display: 'none' }}
+                          onChange={(e) => {
+                            handleUploadPhoto(selectedLegacy.id, e.target.files?.[0] ?? null);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {avatarOverrides?.[selectedLegacy.id] && (
+                        <button
+                          type="button"
+                          onClick={() => onChangeLegacyAvatar(selectedLegacy.id, null)}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#fca5a5',
+                            fontSize: 10,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            padding: 0,
+                          }}
+                        >
+                          <RotateCcw size={10} /> Reset Photo
+                        </button>
+                      )}
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -635,6 +702,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                     )}
                 </div>
               </div>
+              {avatarError && (
+                <div style={{ fontSize: 10, color: '#fca5a5', marginTop: 4 }}>{avatarError}</div>
+              )}
             </div>
           )}
         </div>

@@ -2,6 +2,7 @@ import { Chess, type Square } from 'chess.js';
 import { ArrowLeft, Copy, ExternalLink, FlipHorizontal, MessageSquare, RotateCcw, Shield, Undo2 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getPieceSvgDataUri } from '../customization/pieceSvgFactory';
+import { soundEngine } from '../customization/soundEngine';
 import { FallbackMinimaxEngine } from '../engine/fallbackEngine';
 import { StockfishWasmEngine } from '../engine/stockfishEngine';
 import { selectBotMove } from '../engine/styleSelector';
@@ -207,6 +208,17 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
       setFen(chess.fen());
       setLastMove({ from, to });
 
+      const botSound = chess.isGameOver()
+        ? 'gameEnd'
+        : chess.inCheck()
+          ? 'check'
+          : moveObj.san.includes('O-O')
+            ? 'castle'
+            : moveObj.captured
+              ? 'capture'
+              : 'move';
+      soundEngine.play(botSound, config.sounds);
+
       const moveNum = chess.history().length;
       if (chess.inCheck()) {
         pushBotChat(bot.chatLines.onCheck, moveNum);
@@ -247,6 +259,18 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
       setMarkedSquares([]);
       setArrows([]);
       setPreviewArrow(null);
+
+      const playerSound = chess.isGameOver()
+        ? 'gameEnd'
+        : chess.inCheck()
+          ? 'check'
+          : move.san.includes('O-O')
+            ? 'castle'
+            : move.captured
+              ? 'capture'
+              : 'move';
+      soundEngine.play(playerSound, config.sounds);
+
       if (move.captured && Math.random() < 0.35) {
         setChatMessage(bot.chatLines.onBlunder);
       }

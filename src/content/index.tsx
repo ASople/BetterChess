@@ -15,18 +15,22 @@ import { DEFAULT_CUSTOM_BOTS } from '../bots/botPresets';
 import { BetterChessPanel } from '../components/BetterChessPanel';
 import { ComputerPageShelf } from '../components/ComputerPageShelf';
 import { InlineBotTabs } from '../components/InlineBotTabs';
+import { soundEngine } from '../customization/soundEngine';
 import { StyleManager } from '../customization/styleManager';
 import {
   DEFAULT_CONFIG,
   loadConfig,
   loadCustomBots,
   loadCustomThemes,
+  loadLegacyAvatarOverrides,
   loadMatchHistory,
   recordRecentChange,
   saveConfig,
   saveCustomBots,
   saveCustomThemes,
+  saveLegacyAvatarOverrides,
   subscribeConfig,
+  subscribeLegacyAvatarOverrides,
 } from '../storage/chromeStorage';
 import designSystemCss from '../styles/designSystem.css?inline';
 import { DEFAULT_THEMES } from '../themes/defaultThemes';
@@ -46,6 +50,7 @@ const ContentOverlayApp: React.FC<{
   const [customBots, setCustomBots] = useState<CustomBot[]>(DEFAULT_CUSTOM_BOTS);
   const [customThemes, setCustomThemes] = useState<BetterChessTheme[]>([]);
   const [matchHistory, setMatchHistory] = useState<MatchRecord[]>([]);
+  const [legacyAvatarOverrides, setLegacyAvatarOverrides] = useState<Record<string, string>>({});
   const [previewTheme, setPreviewTheme] = useState<BetterChessTheme | null>(null);
   const [health, setHealth] = useState<AdapterHealth>(() => adapter.inspectHealth());
   const [onComputerPage, setOnComputerPage] = useState(() =>
@@ -61,11 +66,35 @@ const ContentOverlayApp: React.FC<{
   const inlineRootRef = useRef<Root | null>(null);
   const archiveSelectionRef = useRef<{ legacyId?: string; botId?: string } | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const configRef = useRef<BetterChessConfig>(DEFAULT_CONFIG);
+  const embeddedMatchRef = useRef(embeddedMatch);
+  const avatarOverridesRef = useRef<Record<string, string>>({});
   const initialStageMetricsRef = useRef<{
     docked: boolean;
     boardPx?: number;
     gap?: number;
   }>({ docked: false });
+
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
+
+  useEffect(() => {
+    embeddedMatchRef.current = embeddedMatch;
+  }, [embeddedMatch]);
+
+  useEffect(() => {
+    avatarOverridesRef.current = legacyAvatarOverrides;
+  }, [legacyAvatarOverrides]);
+
+  const handleChangeLegacyAvatar = (botId: string, dataUrl: string | null) => {
+    const next = { ...avatarOverridesRef.current };
+    if (dataUrl) next[botId] = dataUrl;
+    else delete next[botId];
+    avatarOverridesRef.current = next;
+    setLegacyAvatarOverrides(next);
+    saveLegacyAvatarOverrides(next);
+  };
 
   const openArena = (params?: { botId?: string; famousId?: string; legacyId?: string }) => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
@@ -113,6 +142,8 @@ const ContentOverlayApp: React.FC<{
       inlineRootRef.current.render(
         <InlineBotTabs
           customBots={botsList}
+          avatarOverrides={avatarOverridesRef.current}
+          onChangeLegacyAvatar={handleChangeLegacyAvatar}
           onModeChange={(archiveActive) => toggleNativeBotSiblings(existing, archiveActive)}
           onPlayLegacy={(bot) => launchMatch({ legacyId: bot.id })}
           onPlayCustom={(bot) => launchMatch({ botId: bot.id })}
@@ -149,6 +180,8 @@ const ContentOverlayApp: React.FC<{
     root.render(
       <InlineBotTabs
         customBots={botsList}
+        avatarOverrides={avatarOverridesRef.current}
+        onChangeLegacyAvatar={handleChangeLegacyAvatar}
         onModeChange={(archiveActive) => toggleNativeBotSiblings(host, archiveActive)}
         onPlayLegacy={(bot) => launchMatch({ legacyId: bot.id })}
         onPlayCustom={(bot) => launchMatch({ botId: bot.id })}
@@ -180,18 +213,34 @@ const ContentOverlayApp: React.FC<{
       loadCustomBots(DEFAULT_CUSTOM_BOTS),
       loadCustomThemes(),
       loadMatchHistory(),
-    ]).then(([cfg, bots, themes, history]) => {
+      loadLegacyAvatarOverrides(),
+    ]).then(([cfg, bots, themes, history, overrides]) => {
+      configRef.current = cfg;
+      avatarOverridesRef.current = overrides;
       setConfig(cfg);
       setCustomBots(bots);
       setCustomThemes(themes);
       setMatchHistory(history);
+      setLegacyAvatarOverrides(overrides);
       applyEffectiveConfig(cfg, null);
     });
 
     const unsubStorage = subscribeConfig((nextCfg) => {
+      configRef.current = nextCfg;
       setConfig(nextCfg);
       applyEffectiveConfig(nextCfg, null);
     });
+
+    const unsubAvatars = subscribeLegacyAvatarOverrides((overrides) => {
+      avatarOverridesRef.current = overrides;
+      setLegacyAvatarOverrides(overrides);
+    });
+
+    const stopSoundObserver = soundEngine.startObservingChessComMoves(
+      () => configRef.current.sounds,
+      () => Boolean(embeddedMatchRef.current) || !configRef.current.settings.enabled,
+      document,
+    );
 
     adapter.startObserving(() => {
       setHealth(adapter.inspectHealth());
@@ -223,6 +272,8 @@ const ContentOverlayApp: React.FC<{
 
     return () => {
       unsubStorage();
+      unsubAvatars();
+      stopSoundObserver();
       adapter.stopObserving();
       if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
         chrome.runtime.onMessage.removeListener(onRuntimeMsg);
@@ -235,7 +286,7 @@ const ContentOverlayApp: React.FC<{
     applyEffectiveConfig(config, previewTheme);
     syncInlineTabs(config.settings.enabled, customBots);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, previewTheme, customBots, onComputerPage]);
+  }, [config, previewTheme, customBots, legacyAvatarOverrides, onComputerPage]);
 
   // Strict guardrail: never keep embedded arena mounted outside /play/computer or when disabled
   useEffect(() => {
@@ -651,6 +702,8 @@ const ContentOverlayApp: React.FC<{
             onPlayCustomBot={(bot: CustomBot) => launchMatch({ botId: bot.id })}
             onPlayFamousPlayer={(player: FamousPlayer) => launchMatch({ famousId: player.id })}
             onPlayLegacyBot={(bot: LegacyBot) => launchMatch({ legacyId: bot.id })}
+            legacyAvatarOverrides={legacyAvatarOverrides}
+            onChangeLegacyAvatar={handleChangeLegacyAvatar}
             onClose={() => setOpen(false)}
           />
         </div>

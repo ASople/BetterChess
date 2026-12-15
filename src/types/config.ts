@@ -103,6 +103,24 @@ export interface AnimationsConfig {
   speed: number;
 }
 
+export type SoundPackId =
+  | 'off'
+  | 'classic-wood'
+  | 'arcade-8bit'
+  | 'cyber-synth'
+  | 'crystal-glass'
+  | 'cat-meow';
+
+export type SoundEventType = 'move' | 'capture' | 'check' | 'castle' | 'gameEnd';
+
+export interface SoundConfig {
+  enabled: boolean;
+  pack: SoundPackId;
+  volume: number;
+  customSoundDataUrls: Partial<Record<SoundEventType, string>>;
+  customSoundNames: Partial<Record<SoundEventType, string>>;
+}
+
 export interface SettingsConfig {
   enabled: boolean;
   autoApply: boolean;
@@ -119,5 +137,6 @@ export interface BetterChessConfig {
   board: BoardConfig;
   pieces: PiecesConfig;
   animations: AnimationsConfig;
+  sounds: SoundConfig;
   settings: SettingsConfig;
 }

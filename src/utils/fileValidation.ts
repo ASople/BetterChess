@@ -10,12 +10,23 @@ export const FILE_LIMITS = {
   backgroundVideoBytes: 150 * 1024 * 1024,
   boardTextureBytes: 15 * 1024 * 1024,
   pieceImageBytes: 5 * 1024 * 1024,
+  soundClipBytes: 512 * 1024,
+  avatarImageBytes: 5 * 1024 * 1024,
 } as const;
 
 const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const TEXTURE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const VIDEO_MIMES = new Set(['video/mp4', 'video/webm']);
 const PIECE_MIMES = new Set(['image/svg+xml', 'image/png']);
+const AUDIO_MIMES = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/ogg',
+  'audio/webm',
+  'audio/mp4',
+]);
 
 /**
  * Strips potentially dangerous elements and event-handler attributes from uploaded SVG text.
@@ -63,9 +74,29 @@ export function sanitizeSvgContent(svgText: string): string {
 
 export async function validateMediaFile(
   file: File,
-  kind: 'background-image' | 'background-video' | 'board-texture' | 'piece',
+  kind: 'background-image' | 'background-video' | 'board-texture' | 'piece' | 'audio' | 'avatar',
 ): Promise<FileValidationResult> {
   const mime = file.type.toLowerCase();
+
+  if (kind === 'audio') {
+    if (!AUDIO_MIMES.has(mime)) {
+      return { valid: false, error: 'Unsupported audio format. Use MP3, WAV, or OGG.' };
+    }
+    if (file.size > FILE_LIMITS.soundClipBytes) {
+      return { valid: false, error: 'Audio clip exceeds the 512 KB limit.' };
+    }
+    return { valid: true, sanitizedBlob: file, mimeType: mime };
+  }
+
+  if (kind === 'avatar') {
+    if (!TEXTURE_MIMES.has(mime)) {
+      return { valid: false, error: 'Unsupported avatar format. Use PNG, JPEG, or WEBP.' };
+    }
+    if (file.size > FILE_LIMITS.avatarImageBytes) {
+      return { valid: false, error: 'Avatar image exceeds the 5 MB limit.' };
+    }
+    return { valid: true, sanitizedBlob: file, mimeType: mime };
+  }
 
   if (kind === 'background-image') {
     if (!IMAGE_MIMES.has(mime)) {

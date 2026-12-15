@@ -44,6 +44,8 @@ interface BetterChessPanelProps {
   onPlayCustomBot?: (bot: CustomBot) => void;
   onPlayFamousPlayer?: (player: FamousPlayer, strength: number) => void;
   onPlayLegacyBot?: (bot: LegacyBot) => void;
+  legacyAvatarOverrides?: Record<string, string>;
+  onChangeLegacyAvatar?: (botId: string, dataUrl: string | null) => void;
   onClose?: () => void;
 }
 
@@ -78,6 +80,8 @@ export const BetterChessPanel: React.FC<BetterChessPanelProps> = ({
   onPlayCustomBot,
   onPlayFamousPlayer,
   onPlayLegacyBot,
+  legacyAvatarOverrides,
+  onChangeLegacyAvatar,
   onClose,
 }) => {
   const [activeSection, setActiveSection] = useState<NavSectionId>('home');
@@ -182,15 +186,21 @@ export const BetterChessPanel: React.FC<BetterChessPanelProps> = ({
           {activeSection === 'animations' && (
             <AnimationsSection
               animations={displayConfig.animations}
+              sounds={displayConfig.sounds}
               performanceMode={config.settings.performanceMode}
               onChange={(animations, label) =>
                 onUpdateConfig({ ...config, animations }, label)
+              }
+              onChangeSounds={(sounds, label) =>
+                onUpdateConfig({ ...config, sounds }, label)
               }
             />
           )}
 
           {activeSection === 'legacy-bots' && (
             <LegacyBotsSection
+              avatarOverrides={legacyAvatarOverrides}
+              onChangeLegacyAvatar={onChangeLegacyAvatar}
               onPlayLegacy={(bot) =>
                 onPlayLegacyBot ? onPlayLegacyBot(bot) : onOpenArena({ legacyId: bot.id })
               }

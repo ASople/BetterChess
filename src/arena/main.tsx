@@ -12,12 +12,15 @@ import {
   loadConfig,
   loadCustomBots,
   loadCustomThemes,
+  loadLegacyAvatarOverrides,
   loadMatchHistory,
   recordRecentChange,
   saveConfig,
   saveCustomBots,
   saveCustomThemes,
+  saveLegacyAvatarOverrides,
   subscribeConfig,
+  subscribeLegacyAvatarOverrides,
 } from '../storage/chromeStorage';
 import '../styles/designSystem.css';
 import { DEFAULT_THEMES } from '../themes/defaultThemes';
@@ -48,6 +51,7 @@ const ArenaApp: React.FC = () => {
   const [customBots, setCustomBots] = useState<CustomBot[]>(DEFAULT_CUSTOM_BOTS);
   const [customThemes, setCustomThemes] = useState<BetterChessTheme[]>([]);
   const [matchHistory, setMatchHistory] = useState<MatchRecord[]>([]);
+  const [legacyAvatarOverrides, setLegacyAvatarOverrides] = useState<Record<string, string>>({});
   const [previewTheme, setPreviewTheme] = useState<BetterChessTheme | null>(null);
 
   const params = new URLSearchParams(window.location.search);
@@ -110,11 +114,13 @@ const ArenaApp: React.FC = () => {
       loadCustomBots(DEFAULT_CUSTOM_BOTS),
       loadCustomThemes(),
       loadMatchHistory(),
-    ]).then(([cfg, bots, themes, history]) => {
+      loadLegacyAvatarOverrides(),
+    ]).then(([cfg, bots, themes, history, avatarOverrides]) => {
       setConfig(cfg);
       setCustomBots(bots);
       setCustomThemes(themes);
       setMatchHistory(history);
+      setLegacyAvatarOverrides(avatarOverrides);
 
       const botId = params.get('botId');
       const famousId = params.get('famousId');
@@ -128,15 +134,42 @@ const ArenaApp: React.FC = () => {
         if (fp) setActiveBot(famousToCustomBot(fp));
       } else if (legacyId) {
         const lb = LEGACY_BOTS.find((l) => l.id === legacyId);
-        if (lb) setActiveBot(lb.recreationBot);
+        if (lb) {
+          setActiveBot({
+            ...lb.recreationBot,
+            avatar: avatarOverrides[lb.id] ?? lb.recreationBot.avatar,
+          });
+        }
       } else if (bots.length > 0) {
         setActiveBot(bots[0]);
       }
     });
 
-    return subscribeConfig(setConfig);
+    const unsubCfg = subscribeConfig(setConfig);
+    const unsubAvatars = subscribeLegacyAvatarOverrides(setLegacyAvatarOverrides);
+    return () => {
+      unsubCfg();
+      unsubAvatars();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const legacyMatch = LEGACY_BOTS.find((lb) => lb.recreationBot.id === activeBot.id);
+    if (!legacyMatch) return;
+    const nextAvatar = legacyAvatarOverrides[legacyMatch.id] ?? legacyMatch.recreationBot.avatar;
+    if (nextAvatar !== activeBot.avatar) {
+      setActiveBot((prev) => ({ ...prev, avatar: nextAvatar }));
+    }
+  }, [legacyAvatarOverrides, activeBot.id, activeBot.avatar]);
+
+  const handleChangeLegacyAvatar = (botId: string, dataUrl: string | null) => {
+    const next = { ...legacyAvatarOverrides };
+    if (dataUrl) next[botId] = dataUrl;
+    else delete next[botId];
+    setLegacyAvatarOverrides(next);
+    saveLegacyAvatarOverrides(next);
+  };
 
   const allThemes = useMemo(() => [...DEFAULT_THEMES, ...customThemes], [customThemes]);
 
@@ -355,9 +388,14 @@ const ArenaApp: React.FC = () => {
                 setActiveTab('arena');
               }}
               onPlayLegacyBot={(bot: LegacyBot) => {
-                setActiveBot(bot.recreationBot);
+                setActiveBot({
+                  ...bot.recreationBot,
+                  avatar: legacyAvatarOverrides[bot.id] ?? bot.recreationBot.avatar,
+                });
                 setActiveTab('arena');
               }}
+              legacyAvatarOverrides={legacyAvatarOverrides}
+              onChangeLegacyAvatar={handleChangeLegacyAvatar}
             />
           </div>
         )}

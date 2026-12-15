@@ -1,16 +1,35 @@
-import { ExternalLink, Play, Search } from 'lucide-react';
+import { ExternalLink, ImagePlus, Play, RotateCcw, Search } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { LEGACY_BOTS } from '../../bots/legacyBots';
 import type { LegacyBot } from '../../types/bots';
+import { processLocalAvatarFile } from '../../utils/avatarProcessor';
 
 interface LegacyBotsSectionProps {
+  avatarOverrides?: Record<string, string>;
+  onChangeLegacyAvatar?: (botId: string, dataUrl: string | null) => void;
   onPlayLegacy: (bot: LegacyBot) => void;
 }
 
-export const LegacyBotsSection: React.FC<LegacyBotsSectionProps> = ({ onPlayLegacy }) => {
+export const LegacyBotsSection: React.FC<LegacyBotsSectionProps> = ({
+  avatarOverrides,
+  onChangeLegacyAvatar,
+  onPlayLegacy,
+}) => {
   const [query, setQuery] = useState('');
   const [yearFilter, setYearFilter] = useState<'all' | number>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const handleUploadAvatar = async (botId: string, file: File | null) => {
+    if (!file || !onChangeLegacyAvatar) return;
+    setUploadError(null);
+    try {
+      const dataUrl = await processLocalAvatarFile(file);
+      onChangeLegacyAvatar(botId, dataUrl);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to process avatar image.');
+    }
+  };
 
   const years = useMemo(
     () => Array.from(new Set(LEGACY_BOTS.map((b) => b.year))).sort((a, b) => a - b),
@@ -39,6 +58,7 @@ export const LegacyBotsSection: React.FC<LegacyBotsSectionProps> = ({ onPlayLega
       <div className="bc-alert info">
         BetterChess never spoofs Chess.com private APIs. Archived event bots run locally in your offline Training Arena.
       </div>
+      {uploadError && <div className="bc-alert error">{uploadError}</div>}
 
       <div className="bc-card">
         <div style={{ position: 'relative', marginBottom: 10 }}>
@@ -101,13 +121,16 @@ export const LegacyBotsSection: React.FC<LegacyBotsSectionProps> = ({ onPlayLega
           No legacy bots match your filter.
         </div>
       ) : (
-        filtered.map((bot) => (
+        filtered.map((bot) => {
+          const resolvedAvatar = avatarOverrides?.[bot.id] ?? bot.avatar;
+          const hasOverride = Boolean(avatarOverrides?.[bot.id]);
+          return (
           <div className="bc-card" key={bot.id}>
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <img
-                src={bot.avatar}
+                src={resolvedAvatar}
                 alt={bot.name}
-                style={{ width: 46, height: 46, borderRadius: 10, flexShrink: 0 }}
+                style={{ width: 46, height: 46, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
               />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -144,6 +167,29 @@ export const LegacyBotsSection: React.FC<LegacyBotsSectionProps> = ({ onPlayLega
                   >
                     <Play size={12} /> Play Local Recreation
                   </button>
+                  {onChangeLegacyAvatar && (
+                    <label className="bc-btn bc-btn-sm" style={{ cursor: 'pointer' }}>
+                      <ImagePlus size={12} /> Custom Photo
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          handleUploadAvatar(bot.id, e.target.files?.[0] ?? null);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  )}
+                  {onChangeLegacyAvatar && hasOverride && (
+                    <button
+                      type="button"
+                      className="bc-btn bc-btn-sm"
+                      onClick={() => onChangeLegacyAvatar(bot.id, null)}
+                    >
+                      <RotateCcw size={12} /> Reset
+                    </button>
+                  )}
                   {bot.status === 'Available' && bot.originalUrl && (
                     <a
                       href={bot.originalUrl}
@@ -159,7 +205,8 @@ export const LegacyBotsSection: React.FC<LegacyBotsSectionProps> = ({ onPlayLega
               </div>
             </div>
           </div>
-        ))
+          );
+        })
       )}
     </div>
   );
