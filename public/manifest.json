@@ -34,7 +34,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["icons/*", "arena.html", "assets/*", "engine/*"],
+      "resources": ["icons/*", "avatars/*", "arena.html", "assets/*", "engine/*"],
       "matches": ["https://*.chess.com/*"]
     }
   ],

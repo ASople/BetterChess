@@ -184,11 +184,11 @@ describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
     expect(new Set(uris).size).toBe(6);
   });
 
-  it('gives all 5 Cat Bots unique illustrated SVG data URIs', () => {
+  it('gives all 5 Cat Bots unique local PNG avatar paths', () => {
     const catBots = LEGACY_BOTS.filter((b) => b.packName === 'Cat Bots');
     expect(catBots.length).toBe(5);
     for (const bot of catBots) {
-      expect(bot.avatar.startsWith('data:image/svg+xml;utf8,')).toBe(true);
+      expect(bot.avatar).toMatch(/\/avatars\/cat-[a-z]+\.png$/);
     }
     expect(new Set(catBots.map((b) => b.avatar)).size).toBe(5);
   });
@@ -202,7 +202,7 @@ describe('Chess.com Adapter, Piece SVGs & Bot Catalogs', () => {
   it('scopes web_accessible_resources in manifest.json strictly to chess.com', () => {
     const war = manifest.web_accessible_resources[0];
     expect(war.resources).toEqual(
-      expect.arrayContaining(['arena.html', 'assets/*', 'engine/*']),
+      expect.arrayContaining(['avatars/*', 'arena.html', 'assets/*', 'engine/*']),
     );
     expect(war.matches).toEqual(['https://*.chess.com/*']);
   });

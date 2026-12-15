@@ -1,3 +1,11 @@
+export function resolveBotAvatarUrl(relativePath: string): string {
+  const clean = relativePath.replace(/^\/+/, '');
+  if (typeof chrome !== 'undefined' && typeof chrome.runtime?.getURL === 'function') {
+    return chrome.runtime.getURL(clean);
+  }
+  return `/${clean}`;
+}
+
 export function createAvatarSvg(
   initials: string,
   bgFrom: string,

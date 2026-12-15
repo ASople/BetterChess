@@ -66,14 +66,45 @@ export function toggleNativeBotSiblings(hostEl: HTMLElement, hide: boolean): voi
   const parent = hostEl.parentElement;
   if (!parent) return;
 
+  const hideEl = (el: HTMLElement | null) => {
+    if (!el || el.id === 'betterchess-inline-bots-host' || el.closest('#betterchess-shadow-host, #betterchess-inline-bots-host')) {
+      return;
+    }
+    if (el.dataset.bcNativeHidden !== '1') {
+      el.dataset.bcPrevDisplay = el.style.display;
+      el.dataset.bcNativeHidden = '1';
+    }
+    el.style.display = 'none';
+  };
+
   if (!hide) {
-    const hiddenEls = parent.querySelectorAll<HTMLElement>('[data-bc-native-hidden="1"]');
+    const scope = hostEl.ownerDocument ?? document;
+    const hiddenEls = scope.querySelectorAll<HTMLElement>('[data-bc-native-hidden="1"]');
     for (const el of Array.from(hiddenEls)) {
       el.style.display = el.dataset.bcPrevDisplay ?? '';
       delete el.dataset.bcPrevDisplay;
       delete el.dataset.bcNativeHidden;
     }
     return;
+  }
+
+  // Hide native "Все боты" / "All Bots" heading above our tabs when archive is active
+  if (hostEl.previousElementSibling instanceof HTMLElement) {
+    const prevText = (hostEl.previousElementSibling.textContent ?? '').trim();
+    if (prevText.length <= 32 && ALL_BOTS_REGEX.test(prevText)) {
+      hideEl(hostEl.previousElementSibling);
+    }
+  }
+
+  // Hide native selected-bot header above the heading so only one clean hero card is shown
+  const sidebar =
+    parent.closest('.board-layout-sidebar, #board-layout-sidebar, [class*="board-layout-sidebar"], aside, section, [class*="sidebar"]') ??
+    parent;
+  const nativeHeaders = sidebar.querySelectorAll<HTMLElement>(
+    '.bot-selection-header, .selected-bot-component, .bot-speech-bubble-component, [class*="selected-bot"], [class*="bot-header"]',
+  );
+  for (const hdr of Array.from(nativeHeaders)) {
+    hideEl(hdr);
   }
 
   let sibling = hostEl.nextElementSibling as HTMLElement | null;
@@ -84,11 +115,7 @@ export function toggleNativeBotSiblings(hostEl: HTMLElement, hide: boolean): voi
       (text.length < 120 && FOOTER_OPTIONS_REGEX.test(text) && !/\d+\s*(ботов|bots)/i.test(text));
 
     if (!isFooterBar && sibling.id !== 'betterchess-inline-bots-host') {
-      if (sibling.dataset.bcNativeHidden !== '1') {
-        sibling.dataset.bcPrevDisplay = sibling.style.display;
-        sibling.dataset.bcNativeHidden = '1';
-      }
-      sibling.style.display = 'none';
+      hideEl(sibling);
     }
     sibling = sibling.nextElementSibling as HTMLElement | null;
   }

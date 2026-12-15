@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ExternalLink, Play, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, Search } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { groupLegacyBotsByPack, LEGACY_BOTS } from '../bots/legacyBots';
 import type { CustomBot, LegacyBot } from '../types/bots';
@@ -134,18 +134,16 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
     <div style={{ marginBottom: activeTab === 'Live' ? 0 : 8 }}>
       <div
         style={{
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: 700,
-          letterSpacing: '0.04em',
-          color: '#e7e5e4',
-          marginBottom: 5,
-          textTransform: 'uppercase',
-          textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
+          color: '#e5e5e5',
+          marginBottom: 6,
+          textShadow: '0 1px 2px rgba(0, 0, 0, 0.7)',
         }}
       >
         Bot Archive
       </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, alignItems: 'center' }}>
         {TABS.map((tab) => {
           const isActive = activeTab === tab;
           return (
@@ -154,19 +152,17 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
               type="button"
               onClick={() => setActiveTab(tab)}
               style={{
-                padding: '4px 9px',
-                borderRadius: 6,
-                border: isActive
-                  ? '1px solid #95cc5c'
-                  : '1px solid rgba(255, 255, 255, 0.14)',
-                background: isActive ? '#81b64c' : 'rgba(14, 16, 22, 0.48)',
+                padding: '4px 8px',
+                borderRadius: 4,
+                border: 'none',
+                background: isActive ? '#81b64c' : 'rgba(18, 18, 22, 0.38)',
                 backdropFilter: isActive ? undefined : 'blur(6px)',
-                color: isActive ? '#ffffff' : '#e7e5e4',
+                color: isActive ? '#ffffff' : '#d4d4d4',
                 fontSize: 11,
-                fontWeight: 700,
-                textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
+                fontWeight: isActive ? 800 : 600,
+                textShadow: isActive ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.65)',
                 cursor: 'pointer',
-                transition: 'all 0.14s ease',
+                transition: 'background 0.14s ease, color 0.14s ease',
               }}
             >
               {tab}
@@ -193,23 +189,35 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
           <div
             style={{
               position: 'absolute',
-              bottom: 'calc(100% + 5px)',
+              bottom: 'calc(100% + 7px)',
               left: '50%',
               transform: 'translateX(-50%)',
-              background: '#161513',
-              color: '#f8fafc',
-              border: '1px solid rgba(255, 255, 255, 0.14)',
-              borderRadius: 6,
-              padding: '3px 7px',
-              fontSize: 10,
+              background: '#1c1b19',
+              color: '#ffffff',
+              borderRadius: 5,
+              padding: '4px 8px',
+              fontSize: 11,
               fontWeight: 700,
               whiteSpace: 'nowrap',
-              zIndex: 20,
+              zIndex: 25,
               pointerEvents: 'none',
-              boxShadow: '0 6px 16px rgba(0, 0, 0, 0.45)',
+              boxShadow: '0 6px 16px rgba(0, 0, 0, 0.5)',
             }}
           >
             {name} ({elo})
+            <div
+              style={{
+                position: 'absolute',
+                top: '100%',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                width: 0,
+                height: 0,
+                borderLeft: '5px solid transparent',
+                borderRight: '5px solid transparent',
+                borderTop: '5px solid #1c1b19',
+              }}
+            />
           </div>
         )}
         <button
@@ -225,9 +233,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
             padding: 0,
             borderRadius: 6,
             overflow: 'hidden',
-            background: '#22201d',
-            border: isSelected ? '2px solid #81b64c' : '2px solid rgba(255, 255, 255, 0.08)',
-            boxShadow: isSelected ? '0 0 12px rgba(129, 182, 76, 0.45)' : 'none',
+            background: '#262421',
+            border: isSelected ? '3px solid #81b64c' : '2px solid transparent',
+            boxSizing: 'border-box',
             cursor: 'pointer',
             display: 'block',
             transition: 'transform 0.12s ease, border-color 0.12s ease',
@@ -249,7 +257,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
       style={{
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         color: '#f8fafc',
-        marginTop: 8,
+        marginTop: 6,
         marginBottom: 10,
       }}
     >
@@ -260,34 +268,25 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
           style={{
             background: 'transparent',
             border: 'none',
-            padding: '4px 0',
+            padding: '2px 0',
           }}
         >
-          {/* Top Selected Bot Hero Card + White Speech Bubble */}
+          {/* Clean Chess.com-style Selected Bot Hero */}
           {activeHero && (
-            <div
-              style={{
-                background: 'rgba(18, 20, 26, 0.42)',
-                backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                borderRadius: 8,
-                padding: 10,
-                marginBottom: 10,
-              }}
-            >
-              <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                 <img
                   src={activeHero.avatar}
                   alt={activeHero.name}
                   style={{
-                    width: 58,
-                    height: 58,
-                    borderRadius: 8,
+                    width: 68,
+                    height: 68,
+                    borderRadius: 6,
+                    objectFit: 'cover',
                     flexShrink: 0,
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
                   }}
                 />
-                <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 0, marginTop: 2 }}>
                   <div
                     style={{
                       position: 'absolute',
@@ -303,16 +302,16 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                   <div
                     style={{
                       background: '#ffffff',
-                      color: '#262421',
+                      color: '#312e2b',
                       borderRadius: 8,
-                      padding: '7px 10px',
-                      fontSize: 12,
+                      padding: '9px 12px',
+                      fontSize: 13,
                       fontWeight: 600,
                       lineHeight: 1.35,
-                      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
+                      boxShadow: '0 4px 14px rgba(0, 0, 0, 0.28)',
                     }}
                   >
-                    &ldquo;{activeHero.speech}&rdquo;
+                    {activeHero.speech}
                   </div>
                 </div>
               </div>
@@ -320,86 +319,43 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
               <div
                 style={{
                   display: 'flex',
-                  alignItems: 'center',
+                  alignItems: 'baseline',
                   justifyContent: 'space-between',
                   gap: 8,
                   marginTop: 8,
-                  flexWrap: 'wrap',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
                   <span
                     style={{
                       fontWeight: 800,
-                      fontSize: 13,
+                      fontSize: 15,
                       color: '#ffffff',
-                      textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
+                      textShadow: '0 1px 3px rgba(0, 0, 0, 0.75)',
                     }}
                   >
                     {activeHero.name}
                   </span>
                   <span
                     style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      color: '#e7e5e4',
-                      background: 'rgba(14, 16, 22, 0.56)',
-                      padding: '2px 6px',
-                      borderRadius: 5,
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: '#c9c8c6',
+                      textShadow: '0 1px 2px rgba(0, 0, 0, 0.7)',
                     }}
                   >
                     {activeHero.elo}
                   </span>
-                  <span
-                    style={{
-                      fontSize: 10,
-                      color: '#d6d3d1',
-                      textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
-                    }}
-                  >
-                    {activeHero.subtitle}
-                  </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: '#a3e635',
-                      background: 'rgba(129, 182, 76, 0.14)',
-                      border: '1px solid rgba(129, 182, 76, 0.35)',
-                      padding: '2px 6px',
-                      borderRadius: 999,
-                    }}
-                  >
-                    Local Stockfish
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (activeTab === 'Custom' && selectedCustom) {
-                        onPlayCustom(selectedCustom);
-                      } else if (selectedLegacy) {
-                        onPlayLegacy(selectedLegacy);
-                      }
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '4px 9px',
-                      borderRadius: 6,
-                      border: 'none',
-                      background: '#81b64c',
-                      color: '#ffffff',
-                      fontSize: 11,
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Play size={11} fill="#ffffff" /> Play
-                  </button>
-                </div>
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: '#b5b5b5',
+                    textShadow: '0 1px 2px rgba(0, 0, 0, 0.7)',
+                  }}
+                >
+                  {activeHero.subtitle}
+                </span>
               </div>
             </div>
           )}
@@ -412,7 +368,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
               size={13}
               style={{
                 position: 'absolute',
-                left: 9,
+                left: 10,
                 top: '50%',
                 transform: 'translateY(-50%)',
                 color: '#a8a29e',
@@ -426,10 +382,10 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
               style={{
                 width: '100%',
                 boxSizing: 'border-box',
-                padding: '7px 10px 7px 28px',
-                borderRadius: 7,
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                background: 'rgba(14, 16, 22, 0.48)',
+                padding: '7px 10px 7px 30px',
+                borderRadius: 6,
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                background: 'rgba(0, 0, 0, 0.28)',
                 backdropFilter: 'blur(6px)',
                 color: '#f8fafc',
                 fontSize: 12,
@@ -439,20 +395,16 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
           </div>
 
           {/* Bot Packs / Custom Bots Grid */}
-          <div style={{ maxHeight: 280, overflowY: 'auto', paddingRight: 2 }}>
+          <div style={{ maxHeight: 300, overflowY: 'auto', paddingRight: 2 }}>
             {activeTab === 'Custom' ? (
               filteredCustom.length === 0 ? (
-                <div style={{ fontSize: 12, color: '#a8a29e', padding: 8 }}>
+                <div style={{ fontSize: 12, color: '#d6d3d1', padding: 8 }}>
                   No custom bots found. Create one in the BetterChess panel!
                 </div>
               ) : (
                 <div
                   style={{
-                    borderRadius: 8,
-                    background: 'rgba(18, 20, 26, 0.42)',
-                    backdropFilter: 'blur(8px)',
-                    border: '1px solid rgba(255, 255, 255, 0.14)',
-                    padding: '10px',
+                    padding: '6px 2px',
                     display: 'grid',
                     gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                     gap: 6,
@@ -472,7 +424,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                 </div>
               )
             ) : packs.length === 0 ? (
-              <div style={{ fontSize: 12, color: '#a8a29e', padding: 8 }}>
+              <div style={{ fontSize: 12, color: '#d6d3d1', padding: 8 }}>
                 No archived bots match your search.
               </div>
             ) : (
@@ -483,10 +435,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                   <div
                     key={key}
                     style={{
-                      borderRadius: 8,
-                      background: 'rgba(18, 20, 26, 0.42)',
-                      backdropFilter: 'blur(8px)',
-                      border: '1px solid rgba(255, 255, 255, 0.14)',
+                      borderRadius: 6,
+                      background: isOpen ? 'transparent' : 'rgba(18, 18, 22, 0.34)',
+                      backdropFilter: isOpen ? undefined : 'blur(6px)',
                       marginBottom: 6,
                       overflow: 'visible',
                     }}
@@ -499,7 +450,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '8px 10px',
+                        padding: isOpen ? '6px 2px' : '7px 9px',
                         background: 'transparent',
                         border: 'none',
                         color: '#f8fafc',
@@ -511,16 +462,22 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                         <img
                           src={pack.bots[0].avatar}
                           alt={pack.packName}
-                          style={{ width: 28, height: 28, borderRadius: 6, flexShrink: 0 }}
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 5,
+                            objectFit: 'cover',
+                            flexShrink: 0,
+                          }}
                         />
                         <span
                           style={{
                             fontWeight: 700,
-                            fontSize: 12,
+                            fontSize: 13,
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
-                            textShadow: '0 1px 2px rgba(0, 0, 0, 0.65)',
+                            textShadow: '0 1px 2px rgba(0, 0, 0, 0.7)',
                           }}
                         >
                           {pack.packName}
@@ -529,8 +486,8 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                           style={{
                             fontSize: 10,
                             fontWeight: 700,
-                            color: '#e7e5e4',
-                            background: 'rgba(14, 16, 22, 0.56)',
+                            color: '#d6d3d1',
+                            background: 'rgba(18, 18, 22, 0.45)',
                             padding: '2px 6px',
                             borderRadius: 4,
                             flexShrink: 0,
@@ -544,8 +501,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                           display: 'flex',
                           alignItems: 'center',
                           gap: 5,
-                          color: '#a8a29e',
+                          color: '#c9c8c6',
                           fontSize: 11,
+                          textShadow: '0 1px 2px rgba(0, 0, 0, 0.7)',
                           flexShrink: 0,
                         }}
                       >
@@ -557,7 +515,7 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                     {isOpen && (
                       <div
                         style={{
-                          padding: '6px 10px 10px',
+                          padding: '6px 2px 8px',
                           display: 'grid',
                           gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                           gap: 6,
@@ -582,9 +540,9 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
             )}
           </div>
 
-          {/* Bottom Signature Chess.com Green Play Row */}
+          {/* Bottom Iconic Chess.com Green Play Button */}
           {(activeTab === 'Custom' ? selectedCustom : selectedLegacy) && (
-            <div style={{ display: 'flex', gap: 6, marginTop: 10, alignItems: 'center' }}>
+            <div style={{ marginTop: 10 }}>
               <button
                 type="button"
                 onMouseEnter={() => setPlayHover(true)}
@@ -597,76 +555,86 @@ export const InlineBotTabs: React.FC<InlineBotTabsProps> = ({
                   }
                 }}
                 style={{
-                  flex: 1,
-                  display: 'inline-flex',
+                  width: '100%',
+                  height: 42,
+                  display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 6,
-                  padding: '9px 12px',
                   borderRadius: 8,
                   border: 'none',
                   background: playHover ? '#95cc5c' : '#81b64c',
-                  boxShadow: '0 4px 0 #4f772d',
+                  boxShadow: '0 4px 0 #45753c',
                   color: '#ffffff',
-                  fontSize: 13,
+                  fontSize: 15,
                   fontWeight: 800,
                   cursor: 'pointer',
                   transition: 'background 0.14s ease',
                 }}
               >
-                <Play size={14} fill="#ffffff" />
-                Play vs {activeTab === 'Custom' ? selectedCustom?.name : selectedLegacy?.name}
+                Play
               </button>
 
-              <button
-                type="button"
-                title="Open in New Tab"
-                onClick={() => {
-                  if (activeTab === 'Custom' && selectedCustom) {
-                    onPlayInNewTab({ botId: selectedCustom.id });
-                  } else if (selectedLegacy) {
-                    onPlayInNewTab({ legacyId: selectedLegacy.id });
-                  }
-                }}
+              <div
                 style={{
-                  padding: '9px 10px',
-                  borderRadius: 8,
-                  border: '1px solid rgba(255, 255, 255, 0.14)',
-                  background: 'rgba(14, 16, 22, 0.48)',
-                  backdropFilter: 'blur(6px)',
-                  color: '#e7e5e4',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
+                  display: 'flex',
                   alignItems: 'center',
-                  gap: 4,
+                  justifyContent: 'space-between',
+                  marginTop: 8,
+                  fontSize: 10,
+                  color: '#b5b5b5',
+                  textShadow: '0 1px 2px rgba(0, 0, 0, 0.7)',
                 }}
               >
-                <ExternalLink size={13} />
-              </button>
-
-              {activeTab !== 'Custom' &&
-                selectedLegacy?.status === 'Available' &&
-                selectedLegacy.originalUrl && (
+                <span>Local Stockfish Recreation</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <button
                     type="button"
-                    title="Open official Chess.com bot"
-                    onClick={() => window.location.assign(selectedLegacy.originalUrl!)}
+                    onClick={() => {
+                      if (activeTab === 'Custom' && selectedCustom) {
+                        onPlayInNewTab({ botId: selectedCustom.id });
+                      } else if (selectedLegacy) {
+                        onPlayInNewTab({ legacyId: selectedLegacy.id });
+                      }
+                    }}
                     style={{
-                      padding: '9px 10px',
-                      borderRadius: 8,
-                      border: '1px solid rgba(129, 182, 76, 0.35)',
-                      background: 'rgba(129, 182, 76, 0.14)',
-                      color: '#bef264',
-                      fontSize: 11,
-                      fontWeight: 700,
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#d4d4d4',
+                      fontSize: 10,
+                      fontWeight: 600,
                       cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                      padding: 0,
                     }}
                   >
-                    Official
+                    Full Tab <ExternalLink size={10} />
                   </button>
-                )}
+                  {activeTab !== 'Custom' &&
+                    selectedLegacy?.status === 'Available' &&
+                    selectedLegacy.originalUrl && (
+                      <button
+                        type="button"
+                        onClick={() => window.location.assign(selectedLegacy.originalUrl!)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#a3e635',
+                          fontSize: 10,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          padding: 0,
+                        }}
+                      >
+                        Official <ExternalLink size={10} />
+                      </button>
+                    )}
+                </div>
+              </div>
             </div>
           )}
         </div>

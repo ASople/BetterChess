@@ -345,6 +345,30 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
         border: '1px solid rgba(255, 255, 255, 0.08)',
       };
 
+  const playerBarStyle: React.CSSProperties = docked
+    ? {
+        background: 'transparent',
+        border: 'none',
+        padding: '4px 2px',
+        textShadow: '0 1px 3px rgba(0, 0, 0, 0.78)',
+      }
+    : {
+        ...stripStyle,
+        padding: '6px 10px',
+      };
+
+  const movePairs = useMemo(() => {
+    const pairs: { num: number; white: string; black?: string }[] = [];
+    for (let i = 0; i < history.length; i += 2) {
+      pairs.push({
+        num: Math.floor(i / 2) + 1,
+        white: history[i],
+        black: history[i + 1],
+      });
+    }
+    return pairs;
+  }, [history]);
+
   const primaryBtnStyle: React.CSSProperties | undefined =
     embedded || docked
       ? {
@@ -379,26 +403,33 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 10,
-            padding: '6px 10px',
             marginBottom: 8,
             borderRadius: 8,
-            ...stripStyle,
+            ...playerBarStyle,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
             <img
               src={bot.avatar}
               alt={bot.name}
-              style={{ width: 34, height: 34, borderRadius: 7, flexShrink: 0 }}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 6,
+                objectFit: 'cover',
+                flexShrink: 0,
+              }}
             />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 13, color: '#f8fafc' }}>
                 {bot.name}{' '}
-                <span style={{ color: '#a8a29e', fontWeight: 600 }}>({bot.displayElo})</span>
+                <span style={{ color: '#d6d3d1', fontWeight: 600 }}>({bot.displayElo})</span>
               </div>
-              <div style={{ fontSize: 10, color: '#a8a29e' }}>
-                {engineLabel} · UCI {bot.engineStrength}/20
-              </div>
+              {!docked && (
+                <div style={{ fontSize: 10, color: '#a8a29e' }}>
+                  {engineLabel} · UCI {bot.engineStrength}/20
+                </div>
+              )}
             </div>
           </div>
           {botThinking && (
@@ -608,11 +639,10 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '6px 10px',
             marginTop: 8,
             borderRadius: 8,
             fontSize: 12,
-            ...stripStyle,
+            ...playerBarStyle,
           }}
         >
           <div>
@@ -829,18 +859,26 @@ export const TrainingBoard: React.FC<TrainingBoardProps> = ({
               overflowY: 'auto',
               fontSize: 12,
               color: 'var(--bc-text-muted)',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: 4,
             }}
           >
-            {history.length === 0 ? (
+            {movePairs.length === 0 ? (
               <span>Make your first move on the board.</span>
             ) : (
-              history.map((san, idx) => (
-                <div key={`${idx}-${san}`}>
-                  {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
-                  <strong style={{ color: 'var(--bc-text)' }}>{san}</strong>
+              movePairs.map((pair, idx) => (
+                <div
+                  key={pair.num}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '32px 1fr 1fr',
+                    gap: 6,
+                    padding: '3px 6px',
+                    borderRadius: 4,
+                    background: idx % 2 === 1 ? 'rgba(255, 255, 255, 0.05)' : 'transparent',
+                  }}
+                >
+                  <span style={{ color: '#a8a29e' }}>{pair.num}.</span>
+                  <strong style={{ color: 'var(--bc-text)' }}>{pair.white}</strong>
+                  <strong style={{ color: 'var(--bc-text)' }}>{pair.black ?? ''}</strong>
                 </div>
               ))
             )}

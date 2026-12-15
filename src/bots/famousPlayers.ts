@@ -1,12 +1,12 @@
 import type { FamousPlayer } from '../types/bots';
-import { createAvatarSvg } from './botAvatars';
+import { createAvatarSvg, resolveBotAvatarUrl } from './botAvatars';
 
 export const FAMOUS_PLAYERS: FamousPlayer[] = [
   {
     id: 'famous-fischer',
     name: 'Bobby Fischer',
     era: '1956–1972 (11th World Champion)',
-    avatar: createAvatarSvg('BF', '#1e1b4b', '#312e81', '#a855f7'),
+    avatar: resolveBotAvatarUrl('avatars/fischer.png'),
     bio: 'Known for crystal-clear calculation, uncompromising fighting spirit, and classic 1.e4 openings.',
     styleTraits: ['Fischer Style Preset', '1.e4 Preference', 'High Contempt', 'Piece Activity'],
     defaultStrength: 17,
@@ -69,7 +69,7 @@ export const FAMOUS_PLAYERS: FamousPlayer[] = [
     id: 'famous-tal',
     name: 'Mikhail Tal',
     era: '1960–1961 (8th World Champion)',
-    avatar: createAvatarSvg('MT', '#450a0a', '#1f2937', '#f59e0b'),
+    avatar: resolveBotAvatarUrl('avatars/tal.png'),
     bio: 'The "Magician from Riga", famous for dazzling tactical sacrifices and chaotic complications.',
     styleTraits: ['Sacrificial Tactics', 'Complications', 'Open Files'],
     defaultStrength: 16,
